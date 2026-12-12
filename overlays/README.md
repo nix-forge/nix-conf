@@ -24,7 +24,7 @@ and Hyprlock sources still need their local renderer and cleanup repairs.
 | `darwin-application-signatures` | Preserves the AeroSpace and Zoom signatures and seals the assembled Signal bundle. |
 | `home-manager-protected-apps` | Excludes independently managed signed bundles from in-place updates. |
 | `home-manager-app-management-consent`, `darwin-app-management-consent` | Leave the native App Management consent decision to the user when activation lacks permission. |
-| `linearmouse-apfs-streams`, `rift-keyboard-repeat-intent` | Protect LinearMouse's signed login helper and prevent Rift from treating held-key repeats as fresh keyboard input. |
+| `linearmouse-apfs-streams` | Protects LinearMouse's signed login helper. |
 | `t3code-darwin-workspace-shims`, `t3code-darwin-vendor-gui` | Fix helper discovery during the CLI build and give the GUI its signed vendor identity. |
 | `azure-cli-darwin-dependency-tests`, `prismlauncher-darwin-tests` | Keep the affected dependency tests usable within Darwin sandbox constraints. |
 | `swift-clang-hardening` | Forwards the configured C compiler hardening flags through Swift's Clang importer. |
@@ -53,10 +53,10 @@ An earlier November 2026 pass removed inactive Hyprshell workspace backports,
 renamed the Azure repair for its remaining Darwin dependency tests, and guarded
 the then-active Handy source build against unreviewed versions. Hyprshell's
 modifier reconciliation uses one initial deadline and then release and focus
-notifications. Rift 0.8.3
-supplies native keyboard intent upstream; its remaining local repair only
-excludes autorepeats. Helium keeps the vendor bundle separate from a signed
-launcher helper and disables stripping and shebang rewriting of vendor code.
+notifications. In that pass, Rift 0.8.3 supplied native keyboard intent
+upstream and the downstream patch excluded autorepeats. Helium keeps the
+vendor bundle separate from a signed launcher helper and disables stripping
+and shebang rewriting of vendor code.
 
 The Pi's declared non-native deployment path retains upstream package checks
 and excludes only the reproduced inherited-SIGCHLD fixture under QEMU. Native
@@ -135,11 +135,13 @@ connection fix. Switching from shared Electron to the signed app requires a
 separate no-initialization catalog/Keychain and user-data migration review;
 preserve encrypted data and stop on unexpected initialization or mutation.
 
-Rift 0.8.3 forwards native keyboard input to release the wake/unlock guard.
-The `rift-keyboard-repeat-intent` repair excludes autorepeats as fresh input;
-upstream already excludes its own synthetic events. Retire the residual repair
-when the selected upstream source makes the same distinction and native
-wake/unlock, held-key and Command+Tab checks pass.
+Rift 0.8.3 forwards key-downs, including autorepeats, to release its wake and
+unlock workspace-switch suppression. Review of upstream reports and source
+found no demonstrated workspace switch caused by a repeat. The consumer
+repeat filter is retired on that basis. Validate wake, unlock, held keys, and
+Command+Tab on the selected build before activation. A native trace showing
+a repeat clearing suppression before fresh input and an unwanted workspace
+switch on restored activation would justify revisiting the filter.
 
 Darwin Handy selects the independently reusable `handy-bin` package from
 nixpkgs-personal. Its pinned upstream bundle retains Developer ID signing and

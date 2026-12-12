@@ -23,7 +23,6 @@ let
   // pkgs.lib.optionalAttrs isDarwin {
     azure-cli = fixes.apply "azure-cli-darwin-dependency-tests" pkgs.azure-cli;
     handy = pkgs.handy-bin;
-    rift = fixes.apply "rift-keyboard-repeat-intent" pkgs.rift;
     linearmouse = fixes.apply "linearmouse-apfs-streams" pkgs.linearmouse;
     aerospace = fixes.apply "darwin-application-signatures" pkgs.aerospace;
     signal-desktop = fixes.apply "darwin-application-signatures" pkgs.signal-desktop;

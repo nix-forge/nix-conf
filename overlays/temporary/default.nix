@@ -20,7 +20,6 @@ let
     jellyfin-caption-defaults = ./jellyfin-caption-defaults.nix;
     prowlarr-torrentdownload = ./prowlarr-torrentdownload.nix;
     linearmouse-apfs-streams = ./linearmouse-apfs-streams.nix;
-    rift-keyboard-repeat-intent = ./rift-keyboard-repeat-intent.nix;
     microsocks-credential-files = ./microsocks-credential-files.nix;
     deploy-rs-confirmation-path = ./deploy-rs-confirmation-path.nix;
     deploy-rs-darwin-tests = ./deploy-rs-darwin-tests.nix;
