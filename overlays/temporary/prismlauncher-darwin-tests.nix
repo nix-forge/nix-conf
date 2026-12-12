@@ -2,7 +2,7 @@ _: {
   reason = "The native watch integration test assumes a macOS capability denied by the sandbox.";
   upstream = "https://github.com/PrismLauncher/PrismLauncher/pull/6165";
   removal = "Upstream checks the native watch prerequisite before running the integration case.";
-  reviewedRevision = "04906337b6d53e8bb0eaf0470ae9f070a4d4eb55";
+  reviewedRevision = "c555305170f8bdcc9d420912c04cdf3d6d61d08c";
   inputPath = [ "nixpkgs" ];
   apply =
     package:

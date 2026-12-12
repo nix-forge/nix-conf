@@ -50,7 +50,7 @@ in
   reason = "The unwrapped Swift driver does not forward cc-wrapper hardening flags to its Clang importer.";
   upstream = "https://github.com/NixOS/nixpkgs/pull/566624";
   removal = "The pinned Swift compiler forwards cc-wrapper hardening flags to Clang and passes the native probe.";
-  reviewedRevision = "04906337b6d53e8bb0eaf0470ae9f070a4d4eb55";
+  reviewedRevision = "c555305170f8bdcc9d420912c04cdf3d6d61d08c";
   inputPath = [ "nixpkgs" ];
   apply =
     package:

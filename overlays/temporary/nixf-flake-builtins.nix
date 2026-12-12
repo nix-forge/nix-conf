@@ -23,7 +23,7 @@ let
     then
       throw "Temporary upstream fix 'nixf-flake-builtins' needs review: frontend source changed."
     else if
-      !(nixExpr != null && nixExpr.version == "2.35.6" && nixFlake.version == nixExpr.version)
+      !(nixExpr != null && nixExpr.version == "2.36.0" && nixFlake.version == nixExpr.version)
     then
       throw "Temporary upstream fix 'nixf-flake-builtins' needs review: owning Nix libraries changed."
     else
@@ -60,7 +60,7 @@ in
   reason = "nixf's expression-only builtin table omits the supported flake primops and rejects valid getFlake calls.";
   upstream = "https://github.com/nix-community/nixd/issues/762";
   removal = "The unmodified nixf frontend registers the selected Nix flake primop metadata and passes the valid-flake and unknown-builtin install checks.";
-  reviewedRevision = "04906337b6d53e8bb0eaf0470ae9f070a4d4eb55";
+  reviewedRevision = "c555305170f8bdcc9d420912c04cdf3d6d61d08c";
   inputPath = [ "nixpkgs" ];
   affectedVersions = {
     from = "0.1.4";

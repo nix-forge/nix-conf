@@ -2,7 +2,7 @@
   reason = "Stylix's Flatpak GTK_THEME bypasses GTK 3's variant preference and its flattened dark stylesheet lacks the generated palette.";
   upstream = "https://github.com/nix-community/stylix/blob/abff36bfab11cbdcd0723f41c1b0921e211be6ac/modules/gtk/hm.nix";
   removal = "Stylix's Flatpak theme selects the configured polarity and applies generated colors to both base and dark stylesheets.";
-  reviewedRevision = "3e27b6c499e507df6e3bb8eca3614f5c95e28140";
+  reviewedRevision = "2cb86ec704362b44bac4e3659af05f0b7c875217";
   inputPath = [ "stylix" ];
   apply =
     stylix:

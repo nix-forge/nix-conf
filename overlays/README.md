@@ -13,6 +13,10 @@ bundle metadata. Handy 0.10.1 passes strict signature verification and
 Gatekeeper assessment on macOS. The unused source-build sealing repair and
 duplicate metadata entry are retired.
 
+The refreshed Stylix module sets `programs.rofi.settings.font` directly.
+Nixpkgs supplies Hyprshell 4.10.10, which includes the upstream switcher
+modifier-release change. The corresponding local overrides are retired.
+
 The permanent personal overlay supplies packages selected by the workstation
 profiles. The permanent Determinate overlay selects the owning Nix component
 scope and routes the still-needed libgit2 repair. The refreshed Hyprland 0.57.2
@@ -21,7 +25,7 @@ and Hyprlock sources still need their local renderer and cleanup repairs.
 | Retained temporary fixes | Behavior they preserve |
 | --- | --- |
 | `darwin-app-metadata`, `zen-darwin-app-metadata`, `helium-darwin-app-metadata` | Give the application lifecycle standard bundle names. Helium also keeps vendor signatures intact during fixup. |
-| `darwin-application-signatures` | Preserves the AeroSpace and Zoom signatures and seals the assembled Signal bundle. |
+| `darwin-application-signatures` | Preserves the Zoom signature and seals the assembled Signal bundle. |
 | `home-manager-protected-apps` | Excludes independently managed signed bundles from in-place updates. |
 | `home-manager-app-management-consent`, `darwin-app-management-consent` | Leave the native App Management consent decision to the user when activation lacks permission. |
 | `linearmouse-apfs-streams`, `rift-keyboard-repeat-intent` | Protect LinearMouse's signed login helper and prevent Rift from treating held-key repeats as fresh keyboard input. |
@@ -33,10 +37,10 @@ and Hyprlock sources still need their local renderer and cleanup repairs.
 | `deploy-rs-confirmation-path`, `deploy-rs-darwin-tests` | Match Darwin confirmation events to canonical paths and scope the FSEvents test exceptions. |
 | `nixos-anywhere-ssh-host-check` | Preserves caller-controlled SSH host-key verification before installation. |
 | `hyprland-subsurface`, `hyprland-subsurface-rounding` | Avoid reading disposed surface resources and clip subsurfaces using the window geometry. |
-| `hyprlock-graphics-cleanup`, `hypridle-condition-inhibitors`, `hyprshell-modifiers` | Release GL resources before context teardown, respect active idle inhibitors and handle modifier release before the switcher opens. |
+| `hyprlock-graphics-cleanup`, `hypridle-condition-inhibitors` | Release GL resources before context teardown and respect active idle inhibitors. |
 | `jellyfin-caption-defaults`, `prowlarr-torrentdownload`, `microsocks-credential-files` | Preserve per-account caption defaults, release searches with title punctuation and authentication from credential files. |
 | `gtksourceview-xvfb`, `nixf-flake-builtins`, `nix-seal-emulated-sigchld-tests` | Address the Xvfb reset race in Virt Manager, recognize Nix flake builtins and isolate the QEMU-specific signal fixture. |
-| `stylix-gtk-flatpak-polarity`, `stylix-nvf`, `stylix-rofi` | Preserve the selected GTK variant for Flatpak applications and use supported theme options. |
+| `stylix-gtk-flatpak-polarity`, `stylix-nvf` | Preserve the selected GTK variant for Flatpak applications and use supported theme options. |
 | `zen-wrapper-copy` | Allows Firefox wrapper generation on the Linux builder's store mount. |
 
 Retention is based on the selected upstream source and configuration. Native
@@ -270,7 +274,7 @@ Home Manager portal adapter and separate Zoom input remain retired.
 | `hyprshell-modifiers`, `hyprshell-workspace-schema`, `hyprshell-workspace-identity` | All three repairs remain absent from 4.10.8; the identity patch depends on applying the other two first. |
 | `nh-darwin-home`, `prismlauncher-darwin-tests` | nh 4.4.2 still sets empty elevated HOME; Prism 11.1.1 still assumes native watcher availability. |
 | `nixos-anywhere-ssh-host-check` | The pinned installer still disables host-key verification before argument parsing. |
-| `stylix-gtk-flatpak-polarity`, `stylix-nvf`, `stylix-rofi` | The selected modules retain incomplete Flatpak polarity handling and both deprecated option assignments. |
+| `stylix-gtk-flatpak-polarity`, `stylix-nvf` | The selected modules retain incomplete Flatpak polarity handling and the deprecated nvf option assignment. |
 | `swift-clang-hardening`, `zen-wrapper-copy` | The selected compiler wrapper and Firefox wrapper still lack the required hardening forwarding and compatible copy command. |
 
 Keep both permanent overlays: the personal package collection supplies intentional

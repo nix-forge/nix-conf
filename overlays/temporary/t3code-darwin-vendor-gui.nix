@@ -2,7 +2,7 @@
   reason = "The selected Nixpkgs Darwin GUI runs under shared Electron identity. Use the same official release's intact Developer ID signed vendor app for native identity/consent, without changing the official CLI or persistent backend. Native migration and connection acceptance remain separate.";
   upstream = "https://github.com/pingdotgg/t3code/releases/tag/v0.1.8";
   removal = "The selected official Nixpkgs Darwin package ships the signed vendor GUI and passes signature, provider, encrypted-catalog/Keychain continuity and native connection checks without this integration; retire this fix, extraction helper and regression together.";
-  reviewedRevision = "04906337b6d53e8bb0eaf0470ae9f070a4d4eb55";
+  reviewedRevision = "c555305170f8bdcc9d420912c04cdf3d6d61d08c";
   inputPath = [ "nixpkgs" ];
   affectedVersions = {
     from = "0.1.8";
