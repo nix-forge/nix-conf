@@ -236,7 +236,6 @@ in
       key = "nix-conf/stylix/profile/homeManager";
       imports = [
         inputs.stylix.homeModules.default
-        (fixes.apply "stylix-rofi" inputs.stylix)
         (fixes.apply "stylix-nvf" inputs.stylix)
       ];
 

@@ -2,7 +2,7 @@
   reason = "Determinate's NixOS module must receive its owning Nix input with the libgit2 cleanup repair.";
   upstream = "https://github.com/DeterminateSystems/determinate/blob/35e914102d4992b10bac4c12e94ec606d109633d/modules/nixos.nix";
   removal = "The unmodified owning libgit2 passes symlink cleanup regressions and complete native main and utility suites.";
-  reviewedRevision = "558e026d9d3c78351170d8f8a797fa0fac541ccf";
+  reviewedRevision = "aeef61335cc78ee07f1daf14df6d7bb974707ee3";
   inputPath = [ "determinate" ];
   apply =
     determinate: _:

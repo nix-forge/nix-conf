@@ -4,7 +4,7 @@
   removal = "Upstream App Management checks retain permission failures without resetting TCC and report the required native consent.";
   # copyapps.nix is byte-identical to the previous reviewed input (SHA-256
   # 870e0ccbcd8180776b5268f84608292c4b00c4d563cda28a6d46cc3dbb686e98).
-  reviewedRevision = "2b13c9cb3aa20653e6f8ee0b7f8331a53ea9b0a9";
+  reviewedRevision = "782454e2b534532bf0dfbd23227cd9c98a7a7f28";
   inputPath = [ "home-manager" ];
   apply =
     value:

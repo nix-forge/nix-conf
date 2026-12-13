@@ -368,7 +368,8 @@ in
     ];
     environment = {
       LISTENBRAINZ_IDENTITY_RECEIPT = "/run/aurral-listenbrainz-identity/validated.json";
-      AURRAL_LIDARR_WEBHOOK = "1";
+      # Aurral 3 uses the Lidarr plugin and dropped the import webhook route.
+      AURRAL_LIDARR_WEBHOOK = if lib.versionOlder pkgs.aurral.version "3" then "1" else "0";
       AURRAL_URL = cfg.backendUrl;
       LIDARR_URL = "http://127.0.0.1:${lidarrPort}";
       SLSKD_URL = "http://${config.homelab.vpn.namespace.bindAddress}:${toString config.homelab.apps.slskd.webPort}";
