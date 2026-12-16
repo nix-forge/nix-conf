@@ -7,7 +7,7 @@ publish.workspace = true
 rust-version.workspace = true
 [dependencies]
 serde_json.workspace = true
-rusqlite = "0.43"
+rusqlite = "0.44"
 flate2 = "1.1"
 glob = "0.3"
 tempfile.workspace = true
