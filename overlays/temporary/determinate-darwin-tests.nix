@@ -2,7 +2,7 @@
   reason = "The Sentry crashdump test needs Crashpad Mach ports denied by the Darwin sandbox.";
   upstream = "https://api.flakehub.com/f/pinned/DeterminateSystems/nix-src/3.24.2/01a1a784-2356-7ff3-a013-b47d4fd7ed90/source.tar.gz";
   removal = "The Sentry crashdump case passes in the strict Darwin sandbox.";
-  reviewedRevision = "f43bee4f45c2d42e7d1f4e37908ec5c7bb0fdba1";
+  reviewedRevision = "a50bd572e04b8824a5bd63ab76e11f30c8c98abb";
   inputPath = [
     "determinate"
     "inputs"

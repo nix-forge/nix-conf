@@ -25,6 +25,7 @@ replace any Windows installation before selecting a data drive.
    and the small recovery credentials needed to unlock the HDD; the desktop
    data backup stays on the HDD. Media stored on that same HDD needs another
    copy if it cannot be reacquired.
+
 2. Save all `/etc/ssh/ssh_host_*` files, especially the Ed25519 private key
    and its public file, the host
    `/var/lib/nix-seal/cache/v1`, the desktop user's
@@ -38,6 +39,7 @@ replace any Windows installation before selecting a data drive.
    retaining Actual data, capture its vault image in the attended cold backup
    and verify its separate recovery key; a TPM enrollment alone is not a
    reliable restore credential after reinstalling the host.
+
 3. Make a complete external checkout for the installation. The installer
    generator forces passphrase unlock for the first boot; keep the desktop's
    lasting TPM-PIN setting in `hosts/nixos/desktop/local/storage/deployment.nix`.
@@ -47,11 +49,13 @@ replace any Windows installation before selecting a data drive.
    checkout using [the secret workflow](../secrets.md); copy the matching host
    and home caches into encrypted recovery storage. A cache from an older
    policy or changed ciphertext is not enough for first activation.
+
 4. Identify the two intended whole drives with `lsblk` and
    `/dev/disk/by-id/`. Reject partition links, an attached backup drive, and
    any disk still containing data to keep. Compare models, sizes, and
    partitions at the physical console. The two links must resolve to distinct
    whole disks.
+
 5. Generate a private installer flake on storage that will survive formatting:
 
    ```sh

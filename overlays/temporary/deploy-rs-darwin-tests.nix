@@ -2,7 +2,7 @@ _: {
   reason = "FSEvents streams fail to start in the strict Darwin build sandbox.";
   upstream = "https://github.com/serokell/deploy-rs";
   removal = "The confirmation and cancellation watcher tests support a hermetic backend.";
-  reviewedRevision = "1cec0527bd09074bbee6d4461900ce5d58267217";
+  reviewedRevision = "dcc5dde3edaccd5accc6d1e99f1cccd8718fffc3";
   inputPath = [ "deploy-rs" ];
   apply =
     package:

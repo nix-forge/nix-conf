@@ -2,7 +2,7 @@ _: {
   reason = "MicroSocks accepts authentication only through argv, exposing decrypted systemd credentials during process startup.";
   upstream = "https://github.com/rofl0r/microsocks/blob/v1.0.5/sockssrv.c";
   removal = "Upstream supports private username/password files and passes the credential-file authentication regression.";
-  reviewedRevision = "04906337b6d53e8bb0eaf0470ae9f070a4d4eb55";
+  reviewedRevision = "c555305170f8bdcc9d420912c04cdf3d6d61d08c";
   inputPath = [ "nixpkgs" ];
   apply =
     package:

@@ -35,11 +35,9 @@ let
     hyprlock-graphics-cleanup = ./hyprlock-graphics-cleanup.nix;
     hyprland-subsurface = ./hyprland-subsurface.nix;
     hyprland-subsurface-rounding = ./hyprland-subsurface-rounding.nix;
-    hyprshell-modifiers = ./hyprshell-modifiers.nix;
     prismlauncher-darwin-tests = ./prismlauncher-darwin-tests.nix;
     stylix-gtk-flatpak-polarity = ./stylix-gtk-flatpak-polarity.nix;
     stylix-nvf = ./stylix-nvf.nix;
-    stylix-rofi = ./stylix-rofi.nix;
     swift-clang-hardening = ./swift-clang-hardening.nix;
     t3code-darwin-vendor-gui = ./t3code-darwin-vendor-gui.nix;
     t3code-darwin-workspace-shims = ./t3code-darwin-workspace-shims.nix;

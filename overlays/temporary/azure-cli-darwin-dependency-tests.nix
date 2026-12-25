@@ -2,7 +2,7 @@
   reason = "Azure CLI dependencies need hermetic, deterministic Darwin tests.";
   upstream = "https://github.com/NixOS/nixpkgs/tree/b3cff76391a4867236cc135b69a928d873b9f6d0/pkgs/by-name/az/azure-cli";
   removal = "The selected Azure CLI dependencies permit local networking where needed and their HTTPX2 timeout fixture has deterministic teardown on Darwin.";
-  reviewedRevision = "04906337b6d53e8bb0eaf0470ae9f070a4d4eb55";
+  reviewedRevision = "c555305170f8bdcc9d420912c04cdf3d6d61d08c";
   inputPath = [ "nixpkgs" ];
   apply =
     package:

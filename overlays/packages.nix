@@ -25,7 +25,6 @@ let
     handy = pkgs.handy-bin;
     rift = fixes.apply "rift-keyboard-repeat-intent" pkgs.rift;
     linearmouse = fixes.apply "linearmouse-apfs-streams" pkgs.linearmouse;
-    aerospace = fixes.apply "darwin-application-signatures" pkgs.aerospace;
     signal-desktop = fixes.apply "darwin-application-signatures" pkgs.signal-desktop;
     zoom-us = fixes.apply "darwin-application-signatures" pkgs.zoom-us;
     prismlauncher = pkgs.prismlauncher.override {
@@ -44,7 +43,6 @@ let
     virt-manager = pkgs.virt-manager.override {
       gtksourceview4 = fixes.apply "gtksourceview-xvfb" pkgs.gtksourceview4;
     };
-    hyprshell = fixes.apply "hyprshell-modifiers" pkgs.hyprshell;
     hypridle = fixes.apply "hypridle-condition-inhibitors" pkgs.hypridle;
     # Retain the selected Hyprland dependency set for the native lock UI variant.
     hyprlock = fixes.apply "hyprlock-graphics-cleanup" inputs.hyprlock.packages.${system}.hyprlock;

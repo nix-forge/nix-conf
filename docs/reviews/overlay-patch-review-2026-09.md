@@ -27,7 +27,7 @@ should handle the full address-based workspace protocol and add monitor fixtures
 for empty and occupied special workspaces. The local sentinel alone is too narrow
 for that upstream change.
 
-The [modifier timing patch](../../overlays/temporary/patches/hyprshell-modifier-state.patch)
+The [modifier timing patch](https://github.com/IanHollow/nix-conf/blob/a2fa990c2c364455d1a817f4b1f197979c37d75f/overlays/temporary/patches/hyprshell-modifier-state.patch)
 is still relevant to the separate release-order problem. Its upstream
 [PR #521](https://github.com/H3rmt/hyprshell/pull/521) and prerequisite
 [PR #522](https://github.com/H3rmt/hyprshell/pull/522) remain open. The pinned
