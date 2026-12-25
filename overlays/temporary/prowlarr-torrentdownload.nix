@@ -4,7 +4,7 @@
   removal = "The pinned definition normalizes apostrophe searches and returns parseable music release titles; repeat the Lidarr release-search regression before removal.";
   # Review Cardigann parser changes with nixpkgs. The definition itself remains
   # independently pinned by its fetch hash, and patch application fails on drift.
-  reviewedRevision = "04906337b6d53e8bb0eaf0470ae9f070a4d4eb55";
+  reviewedRevision = "c555305170f8bdcc9d420912c04cdf3d6d61d08c";
   inputPath = [ "nixpkgs" ];
   apply =
     source:

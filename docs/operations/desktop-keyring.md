@@ -27,11 +27,13 @@ password.
 After deploying this configuration:
 
 1. Close Helium and other applications that may write credentials.
+
 2. Open **Passwords and Keys** (`seahorse`). If the previous keyring password
 
    is known, select **Login**, choose **Change Password**, and set it to the
    current account password. Reboot afterward so the new password is supplied
    to the keyring by the first graphical login.
+
 3. If the former password is unknown, first save a private encrypted-data
   backup:
 

@@ -1,6 +1,6 @@
---- a/meson.build
-+++ b/meson.build
-@@ -252,6 +252,10 @@
+--- a/tests/functional/meson.build
++++ b/tests/functional/meson.build
+@@ -260,6 +260,10 @@
      deps += [ nix ] + nix_subproject.get_variable('nix_symlinks_targets')
    endif
    foreach script : suite['tests']

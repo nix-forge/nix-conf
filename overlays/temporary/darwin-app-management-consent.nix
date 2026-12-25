@@ -2,7 +2,7 @@
   reason = "Activation resets App Management consent automatically instead of failing for a native user decision.";
   upstream = "https://github.com/nix-darwin/nix-darwin/blob/bb0b90dbd54e207100de72b5dcbe3188c98a4b69/modules/system/applications.nix";
   removal = "Upstream App Management checks retain permission failures without resetting TCC and report the required native consent.";
-  reviewedRevision = "ff0e21a414d4547183396da1b44a66f2577b65e9";
+  reviewedRevision = "577bc862f3874459327c8b4cdf40c276c7e3f496";
   inputPath = [ "nix-darwin" ];
   apply =
     upstream:
@@ -14,7 +14,7 @@
       patched = builtins.toFile "darwin-app-management-consent.nix" (
         if
           builtins.hashString "sha256" (builtins.readFile original)
-          != "89d23112a2a2ed3a29137d1aefc5ad8f81de2942bbbe91faf66c24792d7b5b6e"
+          != "5fa32b7c8cae77aa06a287dee376baa4dde0aaaadf7dc1b59cace788a982694d"
         then
           throw "Review the exact upstream App Management module before applying the consent repair"
         else
