@@ -166,9 +166,14 @@ jobs:
           cache: 'false'
           cache-scope: ci-submodule-hooks
       - name: Run submodule hooks
+        env:
+          # The root lock supplies Nixpkgs for every submodule and has its own
+          # age check. Each child repository checks its own lock.
+          SKIP: flake-checker
+        # Scan the history of the pinned commit, not every branch of the child.
         run: |
           git submodule foreach --recursive '
-            nix develop --command bash -c "prek run --all-files && gitleaks git --redact --no-banner"
+            nix develop --command bash -c "prek run --all-files && gitleaks git --redact --no-banner --log-opts=HEAD"
           '
   flake:
     needs: [static]

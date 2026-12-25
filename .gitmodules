@@ -9,6 +9,7 @@
 [submodule "nix-seal"]
 	path = nix-seal
 	url = https://github.com/nix-forge/nix-seal.git
+	branch = maintenance/pre-rewrite
 [submodule "nix-homelab"]
 	path = nix-homelab
 	url = https://github.com/nix-forge/nix-homelab.git
