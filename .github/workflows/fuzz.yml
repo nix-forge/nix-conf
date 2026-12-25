@@ -26,7 +26,7 @@ jobs:
           rustup toolchain install 1.99.0 --profile minimal
           cargo +1.99.0 build --locked --package helium-crx-to-zip
           printf 'CRX_CONVERTER=%s/target/debug/helium-crx-to-zip\n' "$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
-      - uses: nix-forge/ci/actions/fuzz-atheris@4ab5625bc19dccae2adc7e1dcfb0c5d3661892f4 # v2.14.0
+      - uses: nix-forge/ci/actions/fuzz-atheris@39cafa3dd86becb2690b363ac69b5a38fe191cb4 # v2.15.0
         with:
           target: fuzz/crx_fuzzer.py
   queue-completion:
@@ -41,4 +41,4 @@ jobs:
       actions: write # Dispatch trusted queue validation.
     steps:
       - name: Notify trusted queue reconciler
-        uses: nix-forge/ci/actions/queue-completion@4ab5625bc19dccae2adc7e1dcfb0c5d3661892f4 # v2.14.0
+        uses: nix-forge/ci/actions/queue-completion@39cafa3dd86becb2690b363ac69b5a38fe191cb4 # v2.15.0

@@ -22,7 +22,7 @@ jobs:
       actions: read # Read workflow metadata for Actions analysis.
       contents: read
       security-events: write # Upload code scanning results.
-    uses: nix-forge/ci/.github/workflows/codeql.yml@4ab5625bc19dccae2adc7e1dcfb0c5d3661892f4 # v2.14.0
+    uses: nix-forge/ci/.github/workflows/codeql.yml@39cafa3dd86becb2690b363ac69b5a38fe191cb4 # v2.15.0
     with:
       languages: ${{ matrix.language }}
   analyze:
@@ -49,4 +49,4 @@ jobs:
       actions: write # Dispatch trusted queue validation.
     steps:
       - name: Notify trusted queue reconciler
-        uses: nix-forge/ci/actions/queue-completion@4ab5625bc19dccae2adc7e1dcfb0c5d3661892f4 # v2.14.0
+        uses: nix-forge/ci/actions/queue-completion@39cafa3dd86becb2690b363ac69b5a38fe191cb4 # v2.15.0

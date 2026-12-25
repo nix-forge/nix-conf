@@ -11,6 +11,6 @@ jobs:
     name: request-review
     permissions:
       pull-requests: write # Update pull request metadata.
-    uses: nix-forge/ci/.github/workflows/request-review.yml@4ab5625bc19dccae2adc7e1dcfb0c5d3661892f4 # v2.14.0
+    uses: nix-forge/ci/.github/workflows/request-review.yml@39cafa3dd86becb2690b363ac69b5a38fe191cb4 # v2.15.0
     with:
       reviewer: IanHollow
