@@ -301,7 +301,7 @@ This inventory includes regression scaffolding; it does not imply one upstream P
 | [hyprland-subsurface-rounding.patch](../../overlays/temporary/patches/hyprland-subsurface-rounding.patch) | `hyprland-subsurface-rounding` |
 | hyprshell-empty-special-workspace.patch (`overlays/temporary/patches/hyprshell-empty-special-workspace.patch`, retired; see Git history) | `hyprshell-workspace-schema` |
 | hyprshell-full-workspace-identity.patch (`overlays/temporary/patches/hyprshell-full-workspace-identity.patch`, retired; see Git history) | `hyprshell-workspace-identity` |
-| [hyprshell-modifier-state.patch](../../overlays/temporary/patches/hyprshell-modifier-state.patch) | `hyprshell-modifiers` |
+| [hyprshell-modifier-state.patch](https://github.com/IanHollow/nix-conf/blob/a2fa990c2c364455d1a817f4b1f197979c37d75f/overlays/temporary/patches/hyprshell-modifier-state.patch) | `hyprshell-modifiers` |
 | [jellyfin-caption-defaults.patch](../../overlays/temporary/patches/jellyfin-caption-defaults.patch) | `jellyfin-caption-defaults` |
 | [libgit2-trailing-slash.patch](../../overlays/temporary/patches/libgit2-trailing-slash.patch) | `determinate-libgit2-trailing-slash` |
 | [microsocks-credential-files.patch](../../overlays/temporary/patches/microsocks-credential-files.patch) | `microsocks-credential-files` |

@@ -11,15 +11,7 @@ in
   apply =
     package:
     package.overrideAttrs (old: {
-      dontStrip =
-        if
-          builtins.elem old.pname [
-            "zoom"
-          ]
-        then
-          true
-        else
-          old.dontStrip or false;
+      dontStrip = if builtins.elem old.pname [ "zoom" ] then true else old.dontStrip or false;
       nativeBuildInputs =
         (old.nativeBuildInputs or [ ])
         ++ pkgs.lib.optionals (old.pname == "signal-desktop") [ pkgs.rcodesign ];
