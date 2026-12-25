@@ -132,7 +132,7 @@ jobs:
       - name: Check shared workflow contracts
         uses: nix-forge/ci/actions/validate-workflows@39cafa3dd86becb2690b363ac69b5a38fe191cb4 # v2.15.0
       - name: Run repository hooks and publication checks
-        uses: nix-forge/ci/actions/repository-checks@4ab5625bc19dccae2adc7e1dcfb0c5d3661892f4 # v2.14.0
+        uses: nix-forge/ci/actions/repository-checks@39cafa3dd86becb2690b363ac69b5a38fe191cb4 # v2.15.0
         with:
           dev-shell: ci
           publication-script: .github/scripts/scan-publication.sh
