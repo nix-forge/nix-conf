@@ -41,6 +41,12 @@ exceptions = [
   ] },
 ]
 
+# The unpublished fuzz crate names no license; its repository uses these two.
+[[licenses.clarify]]
+crate = "nix-seal-fuzz"
+expression = "MIT OR Apache-2.0"
+license-files = []
+
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"

@@ -204,7 +204,9 @@ writeShellApplication {
       fi
       policy=deny.toml
       case $manifest in
-      fuzz/Cargo.toml | nix-seal/fuzz/Cargo.toml) policy=../deny.toml ;;
+      fuzz/Cargo.toml) policy=../deny.toml ;;
+      # nix-seal's own policy lists only the crates that it ships.
+      nix-seal/fuzz/Cargo.toml) policy=../../deny.toml ;;
       esac
       case $lane in
       check)
