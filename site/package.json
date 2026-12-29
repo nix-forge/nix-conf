@@ -9,11 +9,11 @@
     "build": "npm run generate && next build && node scripts/finish-export.ts"
   },
   "dependencies": {
-    "@fontsource-variable/jetbrains-mono": "^5.2.8",
-    "@fontsource-variable/rubik": "^5.2.8",
-    "fumadocs-core": "17.0.4",
-    "fumadocs-mdx": "16.1.6",
-    "fumadocs-ui": "17.0.4",
+    "@fontsource-variable/jetbrains-mono": "^6.0.0",
+    "@fontsource-variable/rubik": "^6.0.0",
+    "fumadocs-core": "17.0.7",
+    "fumadocs-mdx": "16.1.7",
+    "fumadocs-ui": "17.0.7",
     "next": "16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -21,7 +21,7 @@
     "zod": "^4.0.0"
   },
   "devDependencies": {
-    "@fontsource/rubik": "^5.2.8",
+    "@fontsource/rubik": "^6.0.0",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/mdx": "^2.0.14",
     "@types/node": "^26.6.11",
