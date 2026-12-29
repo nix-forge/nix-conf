@@ -9,6 +9,10 @@ let
   checkedShellText = myLib.writers.checkedShellText { inherit pkgs; };
   direnvCacheDirectory = "${config.xdg.cacheHome}/direnv";
   direnvLayoutDirectory = "${direnvCacheDirectory}/layouts";
+  layoutDirectories = lib.escapeShellArgs [
+    direnvCacheDirectory
+    direnvLayoutDirectory
+  ];
   sha256sum = lib.getExe' pkgs.coreutils "sha256sum";
 in
 {
@@ -23,26 +27,14 @@ in
       text = ''
         direnv_layout_dir() {
           local project_hash
-          project_hash="$(printf '%s' "$PWD" | ${sha256sum})"
+          # nix-direnv sources cached profiles as shell code. Keep their
+          # parents private, including after the cache has been cleared.
+          ${lib.getExe' pkgs.coreutils "install"} -d -m 0700 -- ${layoutDirectories} || return
+          project_hash="$(printf '%s' "$PWD" | ${sha256sum})" || return
           project_hash="''${project_hash%% *}"
           printf '%s/%s\n' ${lib.escapeShellArg direnvLayoutDirectory} "$project_hash"
         }
       '';
     };
   };
-
-  # nix-direnv evaluates cached profile files as shell code. Protect the
-  # common parent so layouts created with the user's normal umask remain
-  # inaccessible to other local users.
-  home.activation.prepareDirenvCache = lib.hm.dag.entryAfter [ "writeBoundary" ] (checkedShellText {
-    name = "prepare-direnv-directories";
-    text = ''
-      run ${lib.getExe' pkgs.coreutils "install"} -d -m 0700 ${
-        lib.escapeShellArgs [
-          direnvCacheDirectory
-          direnvLayoutDirectory
-        ]
-      }
-    '';
-  });
 }

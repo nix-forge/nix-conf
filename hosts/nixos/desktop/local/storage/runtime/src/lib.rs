@@ -25,6 +25,18 @@ pub fn usage<T>(message: &str) -> Result<T> {
 pub fn usage_error(message: &str) -> Box<dyn std::error::Error> {
     Box::new(Usage(message.into()))
 }
+/// A refusal that a scheduled run reports as postponed work, not a failure.
+#[derive(Debug)]
+pub struct Deferred(pub String);
+impl std::fmt::Display for Deferred {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+impl std::error::Error for Deferred {}
+pub fn deferred<T>(message: &str) -> Result<T> {
+    Err(Box::new(Deferred(message.into())))
+}
 pub fn fail<T>(message: &str) -> Result<T> {
     Err(message.into())
 }
@@ -87,7 +99,7 @@ pub fn save(path: impl AsRef<Path>, value: &Value, mode: u32) -> Result<()> {
     Ok(())
 }
 pub fn hash(bytes: &[u8]) -> String {
-    format!("{}", base16ct::HexDisplay(&Sha256::digest(bytes)))
+    format!("{:x}", base16ct::HexDisplay(&Sha256::digest(bytes)))
 }
 /// Preserve the sorted, ASCII JSON encoding used by existing reviewed plans
 /// and delivery receipts, so the migration does not invalidate their hashes.
@@ -149,7 +161,7 @@ pub fn fingerprint(path: &Path) -> Result<Value> {
         h.update(&buf[..got]);
     }
     Ok(
-        json!({"file": path.file_name().ok_or("Missing name")?.to_string_lossy(), "bytes": f.metadata()?.len(), "sha256": format!("{}",base16ct::HexDisplay(&h.finalize()))}),
+        json!({"file": path.file_name().ok_or("Missing name")?.to_string_lossy(), "bytes": f.metadata()?.len(), "sha256": format!("{:x}",base16ct::HexDisplay(&h.finalize()))}),
     )
 }
 pub fn state(p: &Value, name: &str) -> PathBuf {
@@ -304,7 +316,11 @@ pub fn output_capture(
             tokio::select! {
                 result = tokio::time::timeout(Duration::from_secs(timeout), work) => match result {
                     Ok(value) => value,
-                    Err(_) => Err(std::io::Error::other("Command deadline exceeded")),
+                    // The kind separates the caller's own deadline from an interruption.
+                    Err(_) => Err(std::io::Error::new(
+                        std::io::ErrorKind::TimedOut,
+                        "Command deadline exceeded",
+                    )),
                 },
                 _ = term.recv() => Err(std::io::Error::other("Operation interrupted")),
                 _ = int.recv() => Err(std::io::Error::other("Operation interrupted")),
@@ -376,3 +392,4 @@ pub fn cmd(a: &[&str]) -> Result<String> {
     run(&a.iter().map(|v| (*v).to_string()).collect::<Vec<_>>())
 }
 pub mod backup;
+pub mod tasks;

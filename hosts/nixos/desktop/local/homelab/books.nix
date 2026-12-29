@@ -16,7 +16,7 @@ let
     "homelab-books-komga-reader-username"
     "homelab-books-komga-reader-password"
   ];
-  ready = lib.all (name: builtins.pathExists (../secrets + "/${name}.age")) names;
+  ready = lib.all (name: config.nixSeal.secrets.${name}.exists) names;
   secret = name: config.nixSeal.secrets."homelab-books-${name}".path;
   books = "${config.homelab.storage.libraryDir}/books";
   audiobooks = "${config.homelab.storage.libraryDir}/audiobooks";
@@ -30,16 +30,12 @@ let
       "${pkgs.writeText "books-no-host-dns-resolv.conf" "nameserver 127.0.0.2\n"}:/etc/resolv.conf"
       "${pkgs.writeText "books-no-host-dns-nsswitch.conf" "hosts: files dns\n"}:/etc/nsswitch.conf"
     ];
-    InaccessiblePaths = [
-      "-/run/systemd/resolve/io.systemd.Resolve"
-      "-/run/systemd/resolve/io.systemd.Resolve.Monitor"
-      "-/run/nscd"
-      "-/run/dbus/system_bus_socket"
-      "-/var/run/dbus/system_bus_socket"
-    ];
+    # nscd, systemd-resolved, Avahi and D-Bus can each look up a name for the
+    # service, and each replaces its socket when it restarts, which would
+    # detach a mask. An empty /run of the service's own holds none of them.
+    TemporaryFileSystem = [ "/run:ro" ];
   };
-  bootstrap =
-    (import ../../../../../flake/runtime-packages.nix { inherit pkgs; }).homelabServiceProtocols;
+  bootstrap = pkgs.workstation-runtime.homelabServiceProtocols;
 in
 {
   options.homelab.desktopBooks.enable = lib.mkOption {
@@ -63,7 +59,7 @@ in
   config = lib.mkMerge [
     {
       nixSeal.secrets = lib.genAttrs names (_: {
-        phase = "services";
+        optional = true;
         restartUnits = [
           "homelab-integrate-audiobookshelf.service"
           "homelab-books-bootstrap.service"
@@ -91,7 +87,7 @@ in
                 in
                 policy.IPAddressDeny == [ "any" ]
                 && lib.all (path: builtins.elem path policy.BindReadOnlyPaths) isolated.BindReadOnlyPaths
-                && lib.all (path: builtins.elem path policy.InaccessiblePaths) isolated.InaccessiblePaths
+                && policy.TemporaryFileSystem == isolated.TemporaryFileSystem
               )
               [
                 "audiobookshelf"
@@ -159,6 +155,10 @@ in
       services.audiobookshelf.port = 13378;
       services.audiobookshelf.openFirewall = false;
       services.komga.openFirewall = false;
+      services.komga.jvm = {
+        idleCollectionIntervalSeconds = 300;
+        idleCollectionLoadThreshold = 4;
+      };
       systemd.tmpfiles.settings."10-komga".${config.services.komga.stateDir}.d.mode = "0700";
       systemd.services.audiobookshelf.serviceConfig = isolated // {
         StateDirectoryMode = "0700";
@@ -203,13 +203,13 @@ in
           "komga.service"
           "audiobookshelf.service"
           "homelab-integrate-audiobookshelf.service"
-          "nix-seal-activate.service"
+          "nix-seal.service"
         ];
         requires = [
           "komga.service"
           "audiobookshelf.service"
           "homelab-integrate-audiobookshelf.service"
-          "nix-seal-activate.service"
+          "nix-seal.service"
         ];
         unitConfig.RequiresMountsFor = config.homelab.storage.requiredMounts ++ [ books ];
         serviceConfig = isolated // {

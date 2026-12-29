@@ -1,0 +1,68 @@
+/*
+ * Feishin rewrites this file before use: it drops "content", loses shorthands
+ * that contain var(), and reverses the rule order. Keep every value literal and
+ * let no two rules set the same property on the same element.
+ */
+
+/* Every menu is mounted on the page body, so the filter can sit on the panel. */
+.fs-context-menu-module-content,
+.fs-dropdown-menu-module-menu-dropdown,
+.fs-popover-module-dropdown,
+.fs-select-module-dropdown,
+.fs-multi-select-module-dropdown,
+.fs-color-input-module-dropdown,
+.fs-hover-card-module-dropdown,
+.fs-row-play-control-popover-module-popover,
+.fs-modal-module-content {
+  background: rgb(43 43 45 / 0.83) !important;
+  backdrop-filter: blur(14px) saturate(1.7) !important;
+  filter: none !important;
+  border-width: 0 !important;
+  border-radius: 13px !important;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.25),
+    inset 0 -1px 0 rgb(255 255 255 / 0.25),
+    inset 1px 0 0 rgb(255 255 255 / 0.1),
+    inset -1px 0 0 rgb(255 255 255 / 0.1),
+    0 4px 16px rgb(0 0 0 / 0.26) !important;
+  /* The theme's grey for secondary text is too dark on glass over white. */
+  --theme-colors-foreground-muted: rgb(210 210 215);
+}
+
+/* The header sticks while the dialog scrolls, so it blurs what passes below. */
+.fs-modal-module-header {
+  background: rgb(43 43 45 / 0.83) !important;
+  backdrop-filter: blur(14px) !important;
+}
+
+/* The arrow is a rotated square and cannot share the panel's blur. */
+.fs-row-play-control-popover-module-popover::after {
+  display: none !important;
+}
+
+/* The theme's hover fill is darker than the glass, so rows light up instead. */
+.fs-context-menu-module-item:hover,
+.fs-context-menu-module-item[data-highlighted],
+.fs-dropdown-menu-module-menu-item:hover,
+.fs-dropdown-menu-module-menu-item[data-hovered],
+.fs-select-module-dropdown [role="option"]:hover:not([data-combobox-selected]),
+.fs-multi-select-module-dropdown
+  [role="option"]:hover:not([data-combobox-selected]) {
+  background: rgb(255 255 255 / 0.12) !important;
+}
+
+.fs-context-menu-module-item,
+.fs-dropdown-menu-module-menu-item {
+  border-radius: 8px !important;
+}
+
+.fs-context-menu-module-divider,
+.fs-context-menu-preview-module-divider,
+.fs-dropdown-menu-module-menu-divider {
+  border-color: rgb(255 255 255 / 0.14) !important;
+}
+
+/* The theme's red is unreadable over a white cover. */
+.fs-dropdown-menu-module-menu-item-label-danger {
+  color: rgb(255 179 173) !important;
+}

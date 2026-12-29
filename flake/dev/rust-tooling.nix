@@ -85,6 +85,12 @@ let
   kani = import ./kani.nix { inherit pkgs rust; };
 in
 {
+  rustFuzz = pkgs.mkShell {
+    packages = [
+      rust.nightly."2026-11-13".minimal
+      pkgs.cargo-fuzz
+    ];
+  };
   rustAnalysis = pkgs.mkShell {
     inputsFrom = [ ciRust ];
     inherit (ciRust) RUSTUP_TOOLCHAIN;

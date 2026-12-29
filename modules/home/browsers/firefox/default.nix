@@ -9,6 +9,7 @@ let
   inherit (suite) scrolling;
   inherit (suite.shared) profile search;
   inherit (pkgs.stdenv.hostPlatform) isDarwin;
+  mkDefaults = import ../../.mk-defaults.nix lib;
   gecko = (import ../shared/.gecko.nix { inherit lib; }) {
     inherit suite;
     browser = "firefox";
@@ -20,21 +21,21 @@ in
   imports = [ ../shared ];
 
   programs.firefox = {
-    enable = true;
+    enable = lib.mkDefault true;
     # Preserve existing Linux profiles when Home Manager changes its default.
-    configPath = lib.mkIf (!isDarwin) ".mozilla/firefox";
+    configPath = lib.mkIf (!isDarwin) (lib.mkDefault ".mozilla/firefox");
     # Policies live in the macOS defaults domain, so Darwin does not need a
     # wrapFirefox rebuild that strips Mozilla's application signature.
-    package = lib.mkIf isDarwin pkgs.firefox-bin-unwrapped;
+    package = lib.mkIf isDarwin (lib.mkDefault pkgs.firefox-bin-unwrapped);
     inherit (gecko) policies;
 
     profiles.default = {
-      id = 0;
-      isDefault = true;
+      id = lib.mkDefault 0;
+      isDefault = lib.mkDefault true;
       userContent = builtins.readFile ../shared/emoji-presentation.css;
-      settings = profile.commonSettings // profile.scrolling.${scrolling};
+      settings = mkDefaults (profile.commonSettings // profile.scrolling.${scrolling});
       search = {
-        force = true;
+        force = lib.mkDefault true;
         engines = search.commonEngines;
       };
     };

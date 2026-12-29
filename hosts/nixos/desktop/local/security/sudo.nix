@@ -2,7 +2,7 @@
   security = {
     sudo = {
       # This owner-administered desktop has one administrator group.  The
-      # password prompt and executable permission are intentional: `ianmh` is
+      # password prompt and executable permission are intentional: the primary account is
       # in wheel; service and sandbox accounts are not allowed to invoke sudo.
       wheelNeedsPassword = true;
       execWheelOnly = lib.mkForce true;

@@ -7,7 +7,7 @@
   services.displayManager.noctalia-greeter.settings = {
     # The greeter resolves the desktop entry's Name, not its filename.
     session.default = "Hyprland (uwsm-managed)";
-    user.default = "ianmh";
+    user.default = config.system.primaryUser;
     output = {
       # The greeter selects the highest advertised refresh for this mode.
       # Avoid pinning a connector so another DisplayPort socket still works.

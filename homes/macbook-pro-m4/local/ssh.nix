@@ -1,35 +1,20 @@
 { config, ... }:
 let
-  network = builtins.fromJSON (builtins.readFile ../../../hosts/shared/local/network.json);
+  inherit (config.home) homeDirectory;
   runtimeFiles = (config.nixSeal.secrets or { }) // (config.nixSeal.templates or { });
   includeCornell =
     if builtins.hasAttr "cornell-net-id-ssh-config" runtimeFiles then
       { Include = runtimeFiles."cornell-net-id-ssh-config".path; }
     else
       { };
-  libvirtGuest = address: {
-    HostName = address;
-    User = "ianmh";
-    ProxyJump = "desktop";
-    IdentitiesOnly = true;
-    IdentityFile = "${config.home.homeDirectory}/.ssh/id_ed25519";
-    AddKeysToAgent = "no";
-    ForwardAgent = false;
-    ForwardX11 = false;
-    BatchMode = true;
-    PasswordAuthentication = false;
-    KbdInteractiveAuthentication = false;
-    PubkeyAuthentication = true;
-    StrictHostKeyChecking = "yes";
-    UpdateHostKeys = "no";
-    ControlMaster = "no";
-  };
   gitIdentity = {
     IdentitiesOnly = true;
-    IdentityFile = "${config.home.homeDirectory}/.ssh/id_ed25519";
+    IdentityFile = "${homeDirectory}/.ssh/id_ed25519";
   };
 in
 {
+  imports = [ ../../shared/local/ssh.nix ];
+
   # UseKeychain is Apple's extension. Ignore it if a Nix-provided OpenSSH
   # client is selected, while the system client uses the macOS Keychain.
   programs.ssh = {
@@ -41,51 +26,37 @@ in
       };
 
       desktop = {
-        HostName = network.desktopTrustedAddress;
+        HostName = config.site.network.desktopTrustedAddress;
         HostKeyAlias = "desktop";
-        User = "ianmh";
+        User = config.home.username;
         IdentitiesOnly = true;
-        IdentityFile = "${config.home.homeDirectory}/.ssh/id_ed25519";
+        StrictHostKeyChecking = "yes";
+        PasswordAuthentication = false;
+        KbdInteractiveAuthentication = false;
+        ForwardAgent = false;
+        ForwardX11 = false;
+        KexAlgorithms = config.site.network.sshKeyExchange;
+        # Each peer connection verifies the host pin during a fresh handshake.
+        ControlMaster = "no";
+        ControlPath = "none";
       };
-
-      # Codex can reach the host-only Windows interface through the desktop.
-      # Pin its key after retrieving it through libvirt's guest-agent channel.
-      windows-runtime = libvirtGuest "192.168.123.12" // {
-        HostKeyAlias = "windows-runtime";
-        User = "vmadmin";
+      "Match originalhost desktop user root" = {
+        IdentityFile = "${homeDirectory}/.ssh/id_ed25519_desktop_deploy";
+        AddKeysToAgent = "no";
       };
+      "Match originalhost desktop user !root,*".IdentityFile = "${homeDirectory}/.ssh/id_ed25519";
 
       "github.coecis.cornell.edu gitlab.cs.cornell.edu" = {
         User = "git";
         IdentitiesOnly = true;
-        IdentityFile = "${config.home.homeDirectory}/.ssh/id_ed25519";
+        IdentityFile = "${homeDirectory}/.ssh/id_ed25519";
       };
-
-      ugclinux = {
-        HostName = "ugclinux.cs.cornell.edu";
-        SetEnv = {
-          TERM = "xterm-256color";
-        };
-
-      }
-      // includeCornell;
-
-      "dtn*.nersc.gov perlmutter*.nersc.gov *.nersc.gov" = {
-        IdentitiesOnly = true;
-        IdentityFile = "${config.home.homeDirectory}/.ssh/id_ed25519";
-        SetEnv = {
-          TERM = "xterm-256color";
-        };
-
-        LogLevel = "QUIET";
-      }
-      // includeCornell;
 
       "perlmutter-agent" = {
         HostName = "perlmutter.nersc.gov";
         User = null;
         IdentitiesOnly = true;
-        IdentityFile = "${config.home.homeDirectory}/.ssh/id_ed25519";
+        IdentityFile = "${homeDirectory}/.ssh/id_ed25519";
         ForwardAgent = true;
 
         SetEnv = {
@@ -95,26 +66,13 @@ in
       }
       // includeCornell;
 
+      # The desktop omits these two settings. They are kept per home until the
+      # difference is deliberately resolved.
       "nid??????" = {
-        HostName = "%h";
-        ProxyJump = "perlmutter.nersc.gov";
-
-        IdentitiesOnly = true;
-        IdentityFile = "${config.home.homeDirectory}/.ssh/id_ed25519";
-        SetEnv = {
-          TERM = "xterm-256color";
-        };
-
-        UserKnownHostsFile = "${config.home.homeDirectory}/.ssh/known_hosts_nersc_compute";
-
-        LogLevel = "QUIET";
-        StrictHostKeyChecking = "accept-new";
-
+        UserKnownHostsFile = "${homeDirectory}/.ssh/known_hosts_nersc_compute";
         UpdateHostKeys = "no";
-      }
-      // includeCornell;
+      };
 
-      "github.com gist.github.com ssh.github.com" = gitIdentity;
       "gitlab.com codeberg.org" = gitIdentity;
     };
   };

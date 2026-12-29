@@ -36,7 +36,7 @@ in
   perSystem =
     { myLib, pkgs, ... }:
     let
-      runtime = import ../../../../flake/runtime-packages.nix { inherit pkgs; };
+      runtime = pkgs.workstation-runtime;
     in
     {
       packages.workstation-evidence = myLib.writers.writeShellApplication { inherit pkgs; } {

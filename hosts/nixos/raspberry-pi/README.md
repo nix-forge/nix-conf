@@ -23,8 +23,10 @@ The host has no workstation profile or video recorder.
 - `local/scrypted/default.nix` selects the pinned Scrypted package and Pi resource limits.
 - `local/scrypted/https.nix` serves its administration UI through the Pi proxy.
 - `local/nix-seal.nix` declares the Pi's sealed DNS and UI credentials and target identity.
-- `../../shared/local/network.json` owns the Pi reservation and HTTPS client address policy.
-- `keys/` contains public administration keys only.
+- `../../shared/local/network.json` owns the Pi reservation and shared network ranges.
+- `../../shared/local/network-topology.nix` selects the networks allowed to administer the Pi.
+- `keys/` contains the Nix-seal recovery recipient's public key. SSH public keys
+  are in the site inventory, `hosts/shared/local/keys/`.
 - `../../shared/local/flake/raspberry-pi.nix` composes the host with the root Nixpkgs
   pin shared with the desktop and exposes installer and provisioner packages.
 
@@ -41,7 +43,7 @@ its installation value.
 ## Administration
 
 The normal account is `ianmh`. Root key access is available for installation,
-recovery, and deploy-rs. Password authentication is disabled; the wheel account
+recovery, and NH. Password authentication is disabled; the wheel account
 can use sudo without a password. Disk encryption is not configured, allowing
 unattended reboot on this headless system. Protect physical access to its card.
 
@@ -85,9 +87,9 @@ across restarts even if Scrypted changes its password hash format. A sealed
 password or username change invalidates existing sessions; an unexpected second account
 stops startup for review. The Pi system build runs the account compatibility
 check against its selected Scrypted package; the same check is available as
-`scrypted-auth-compat` in the flake checks. Prepare and transfer signed secret
-artifacts before deploying a credential change. Reveal the credentials with
-`nix-seal secret reveal` on an administrator machine; password changes made in
+`scrypted-auth-compat` in the flake checks. Change a credential with
+`nix-seal edit NAME` and deploy. Reveal it with `nix-seal show NAME` on an
+administrator machine; password changes made in
 the UI will be replaced at the next service start.
 
 The `scrypted-plugins` unit installs pinned WebRTC, Snapshot, Rebroadcast,
@@ -167,6 +169,23 @@ change plugin state. A NixOS generation rollback does not undo plugin data
 migrations. The desktop's `raspberry-pi-homebridge-backup.timer` retains its
 historical name but now pulls both state directories weekly, compresses and
 encrypts them on the desktop, and catches up when the desktop returns online.
+New backups are streaming CMS archives encrypted to independent ML-KEM-768
+recipients on the desktop and MacBook. AES-256-GCM protects the archive, and
+the desktop signs the ciphertext with a dedicated ML-DSA-65 key. Each backup
+directory contains `archive.cms` and `archive.sig`. The restore command
+checks the signature and authenticates the archive before publishing the
+compressed tar file.
+
+```sh
+mkdir -m 700 "$RESTORE_DIRECTORY"
+nix run .#raspberry-pi-backup-restore -- \
+  "$BACKUP_DIRECTORY" "$IDENTITY_DIRECTORY" "$RESTORE_DIRECTORY/pi.tar.zst"
+```
+
+Use the enrolled identity for the machine performing the restore and an
+owner-only directory on encrypted storage. Keep the original age archives and
+their recovery identity while migrating the backup history.
+
 The archive is taken while the services run, so stop them for a consistent
 pre-upgrade backup. A manual encrypted backup was taken before the earlier
 Homebridge upgrade. Inspect backup growth when adding plugins; automatic
@@ -178,9 +197,7 @@ personal package repository and link into `node_modules` at service startup.
 Change their versions in Nix, not in the UI. Their accessories are not
 configured until account authorization or local pairing succeeds. If an
 existing mutable plugin has the same name, startup stops rather than deleting
-it. The Blueair plugin lists the Blue Pure 511i Max as a tested device. The
-[device integration review](../../../docs/research/raspberry-pi-device-integrations-research.md)
-records model and API limits.
+it. The Blueair plugin lists the Blue Pure 511i Max as a tested device.
 
 Use the Homebridge UI to authorize LG ThinQ after checking the devices in its
 vendor app. The selected LG fork exposes laundry status, not direct washer or
@@ -201,38 +218,39 @@ device ID, or cloud token belongs in Nix settings.
 
 ## Build and deploy
 
-Build from the desktop through the workload runner. The dedicated Pi recipe
-adds AArch64 to its child Nix processes while preserving existing platforms;
-the global desktop policy keeps emulated builds disabled. Its binfmt interpreter
-uses QEMU user mode for cache misses. The recipe first copies the Pi kernel
-from the vendor's signed cache, so a cache miss stops the build before Nix can
-compile that kernel. Deploy-rs then copies the completed closure over SSH and
-activates it on the Pi:
+Run these commands on the Linux desktop. The build runs locally and works
+while the Pi is offline. Preview and deploy send the realized closure over SSH
+using the pinned host key and ML-KEM-768/P-256 key exchange.
 
 ```sh
-just raspberry-pi-build
-just raspberry-pi-deploy
+just os-build raspberry-pi
+just os-preview raspberry-pi
+just os-switch raspberry-pi
 ```
 
-The board-specific system constructor keeps an ARM package set even when
-deploy-rs requests a different build system. The requested system also
-informs scoped compatibility settings. The Pi configuration currently runs
-without Home Manager. The inventory retains the declared attachment metadata.
+The system uses the native AArch64 package set to reuse signed binary caches.
+The desktop checks the board cache for the kernel and modules before building.
+It cross-compiles nix-seal and the OpenSSL release for nginx with the x86
+toolchain. AArch64 QEMU runs the remaining ARM build steps.
+The Pi configuration currently runs without Home Manager. The inventory
+retains the declared attachment metadata.
 
-The deploy-rs node uses the reserved address and `remoteBuild = false`. Direct
+The NH recipe uses the Pi's reserved address as its activation target. Direct
 closure transfer avoids destination substitution from caches outside the Pi's
-narrow trust set. The Pi's one-job, two-core limit applies only to manual local
-builds. The kernel, modules, and firmware remain on the vendor's tested pin.
+narrow trust set. The Pi daemon has zero local build jobs and no builders. The Pi
+recipes use the build machine's configured Nix resource limits. The kernel,
+modules, and firmware remain on the vendor's tested pin.
 Inspect the substitution plan when updating either Nixpkgs pin. NixSeal is
 pre-1.0 and has not completed its external security audit.
 
 ## Installation
 
-Nixos-anywhere is pinned and available as a package:
+The pinned nixos-anywhere wrapper builds the system on the Linux desktop.
+Verify and pin the installer SSH host key before connecting.
 
 ```sh
-nix run .#raspberry-pi-provision -- \
-  --flake .#raspberry-pi --build-on local --target-host root@<INSTALLER_ADDRESS>
+nix run --store daemon --option builders "" .#raspberry-pi-provision -- \
+  --flake .#raspberry-pi-emulated --target-host root@<INSTALLER_ADDRESS>
 ```
 
 That destructive command requires a compatible installer booted from separate
@@ -256,8 +274,8 @@ After first boot, verify SSH, DHCP, Homebridge, memory, temperature, and a clean
 reboot. HomeKit across VLANs also needs gateway mDNS scope and firewall policies;
 the Pi's Avahi instance does not reflect traffic between VLANs. A DHCP reservation
 follows the Pi's Ethernet identity, while the access VLAN follows its switch port.
-The Pi firewall admits SSH and HTTPS only from the management CIDRs in
-`hosts/shared/local/network.json`, and Homebridge HomeKit TCP only from the trusted LAN CIDR.
+The Pi firewall admits SSH and HTTPS from the trusted LAN and VPN.
+Homebridge HomeKit TCP is limited to the trusted LAN.
 It does not open these ports to the Pi's routed IPv6 address. If a home hub is
 on another network, add its verified client CIDR to the HomeKit firewall rule
 and the corresponding gateway policy before pairing.

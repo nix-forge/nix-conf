@@ -2,20 +2,16 @@
   # Bootstrap caches for commands using this flake, including the first build
   # before system settings are activated. Nix requires literal settings here;
   # this list applies to every output. Installed policy is feature-dependent
-  # in modules/shared/cache.nix. See docs/research/nix-caches-research.md.
+  # in modules/shared/cache.nix.
   nixConfig = {
     extra-substituters = [
       "https://nix-community.cachix.org"
-      "https://hyprland.cachix.org"
       "https://cache.nixos-cuda.org"
-      "https://noctalia.cachix.org"
       "https://nixos-raspberrypi.cachix.org"
     ];
     extra-trusted-public-keys = [
       "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
-      "hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc="
       "cache.nixos-cuda.org:74DUi4Ye579gUqzH4ziL9IyiJBlDpMRn9MBN8oNan9M="
-      "noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4="
       "nixos-raspberrypi.cachix.org-1:4iMO9LXa8BqhU+Rpg6LQKiGa2lsNh/j2oiYLNOQ5sPI="
     ];
   };
@@ -34,35 +30,12 @@
         systems.follows = "systems";
       };
     };
-    hyprland = {
-      url = "github:hyprwm/Hyprland/11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947";
-      inputs = {
-        nixpkgs.follows = "nixpkgs";
-        systems.follows = "systems";
-        pre-commit-hooks.inputs.flake-compat.follows = "flake-compat";
-      };
-    };
-    hyprlock = {
-      url = "github:hyprwm/hyprlock";
-      inputs = {
-        nixpkgs.follows = "nixpkgs";
-        systems.follows = "systems";
-        hyprgraphics.follows = "hyprland/hyprgraphics";
-        hyprlang.follows = "hyprland/hyprlang";
-        hyprutils.follows = "hyprland/hyprutils";
-        hyprwayland-scanner.follows = "hyprland/hyprwayland-scanner";
-      };
-    };
     nix-darwin = {
       url = "github:nix-darwin/nix-darwin";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     home-manager = {
       url = "github:nix-community/home-manager";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-    deploy-rs = {
-      url = "github:serokell/deploy-rs";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     flake-parts = {
@@ -82,14 +55,7 @@
     };
     nix-seal = {
       url = "path:./nix-seal";
-      inputs = {
-        nixpkgs.follows = "nixpkgs";
-        systems.follows = "systems";
-        flake-parts.follows = "flake-parts";
-        flake-schemas.follows = "flake-schemas";
-        home-manager.follows = "home-manager";
-        nix-darwin.follows = "nix-darwin";
-      };
+      inputs.nixpkgs.follows = "nixpkgs";
     };
     nix-homelab = {
       url = "path:./nix-homelab";
@@ -146,20 +112,11 @@
         flake-compat.follows = "flake-compat";
       };
     };
-    noctalia = {
-      url = "github:noctalia-dev/noctalia/cachix";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
 
     # NixOS Hardware
     # Keep the Pi kernel and firmware on the vendor's tested, cached pin.
     # The Pi NixOS system itself uses the root nixpkgs input, like desktop.
     nixos-raspberrypi.url = "github:nvmd/nixos-raspberrypi/main";
-    nixos-anywhere = {
-      url = "github:nix-community/nixos-anywhere";
-      inputs.nixpkgs.follows = "nixpkgs";
-      inputs.disko.follows = "disko";
-    };
     disko = {
       url = "github:nix-community/disko";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -174,20 +131,18 @@
     };
 
     zen-browser = {
-      url = "github:0xc000022070/zen-browser-flake";
+      url = "github:0xc000022070/zen-browser-flake/beta";
       inputs = {
         nixpkgs.follows = "nixpkgs";
         home-manager.follows = "home-manager";
       };
     };
     helium-browser = {
-      url = "github:oxcl/nix-flake-helium-browser";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-    helium-browser-darwin = {
-      url = "github:schembriaiden/helium-browser-nix-flake";
-      inputs.nixpkgs.follows = "nixpkgs";
-      inputs.utils.inputs.systems.follows = "systems";
+      url = "github:0xc000022070/helium-browser-flake";
+      inputs = {
+        nixpkgs.follows = "nixpkgs";
+        home-manager.follows = "home-manager";
+      };
     };
 
     # Dependency Override
@@ -205,29 +160,27 @@
   };
 
   outputs =
-    upstreamInputs:
+    inputs:
     let
-      inputs = import ./overlays/inputs.nix { inputs = upstreamInputs; };
       myLib = import ./lib { inherit (inputs.nixpkgs) lib; };
-
     in
     inputs.flake-parts.lib.mkFlake { inherit inputs; } {
       systems = import ./flake/supported-systems.nix;
       imports = [
         ./flake/build-platform.nix
         ./flake/targets.nix
-        inputs.nix-seal.flakeModules.default
-        inputs.nix-seal.flakeModules.nix-config-framework
+        ./flake/exports.nix
         ./flake/partitions.nix
-        ./flake/documentation.nix
         ./flake/runtime.nix
         ./flake/public-guide.nix
         ./hosts/shared/local/flake/validation.nix
         ./flake/feature-catalog.nix
+        ./flake/documentation.nix
+        ./flake/overrides.nix
         ./flake/lint-checks.nix
-        ./hosts/shared/local/flake/nix-seal.nix
-        ./hosts/shared/local/flake/deploy.nix
         ./hosts/shared/local/flake/raspberry-pi.nix
+        ./hosts/shared/local/flake/desktop.nix
+        ./hosts/shared/local/flake/macbook.nix
         ./hosts/shared/local/flake/desktop-installer.nix
         ./flake/schemas.nix
       ];
@@ -236,7 +189,9 @@
 
       perSystem = { system, ... }: {
         _module.args.myLib = myLib;
-        packages = inputs.nixpkgs-personal.packages.${system};
+        packages = inputs.nixpkgs-personal.packages.${system} // {
+          nix-seal = inputs.nix-seal.packages.${system}.default;
+        };
       };
     };
 }

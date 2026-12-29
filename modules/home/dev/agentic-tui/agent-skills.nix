@@ -52,7 +52,7 @@ let
     "writing-for-agents"
   ];
   mattSkills = lib.genAttrs (map (name: "mattpocock-${name}") cfg.mattpocock.skills) (
-    name: "${cfg.mattpocock.package}/share/agent-skills/${name}"
+    name: "${cfg.mattpocock.package}/share/skills/mattpocock-skills/${name}"
   );
   selectedSkills = lib.optionalAttrs cfg.mattpocock.enable mattSkills // cfg.extraSkills;
   superpowers = cfg.superpowers.source;

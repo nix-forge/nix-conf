@@ -1,4 +1,4 @@
-_:
+{ lib, ... }:
 let
   dailyExtensions = {
     karakeep = {
@@ -33,7 +33,18 @@ let
   };
 in
 {
+  # The priority matches an option default, so an OS-managed list still wins and
+  # theme modules still merge their entry into this one.
+  programs.browserSuite.chromium.heliumExtensions = lib.mkOptionDefault {
+    sponsorBlock = "mnjggcdmjocbbbhaepdhchncahnbgone";
+    bitwarden = "nngceckbapebfimnlniiiahkandclblb";
+    karakeep = "kgcjekpmcjjogibpjebkhaanilehneje";
+    refinedGitHub = "hlepfoohegkhhmjieoechaddaejaokhf";
+  };
+
   programs.browserSuite.extensions = {
+    blockUnlisted = true;
+
     shared.bitwarden = {
       id = "{446900e4-71c2-419f-a6a7-df9c091e268b}";
       slug = "bitwarden-password-manager";

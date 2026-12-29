@@ -1,0 +1,12 @@
+/* Keep the document controls distinct over both white pages and dark margins. */
+.zoom-overlay > button,
+.zoom-overlay > revealer button.circular,
+.zoom-overlay .box-circular {
+  background-color: mix(@window_bg_color, @window_fg_color, 0.12);
+  box-shadow: inset 0 0 0 1px alpha(@window_fg_color, 0.16);
+}
+
+.zoom-overlay > button:not(:disabled):hover,
+.zoom-overlay > revealer button.circular:not(:disabled):hover {
+  background-color: mix(@window_bg_color, @window_fg_color, 0.2);
+}

@@ -280,21 +280,7 @@ let
 
       darwinActivation = concatMapStringsSep "\n" (
         target:
-        (myLib.writers.renderBashText { inherit pkgs; }
-          {
-            name = "install-darwin-extension-policy.sh";
-            text = ''
-              # shellcheck shell=bash
-              install -m 0644 @target_source@ "@darwinPolicyDirectory@/@target_bundleId@.plist"
-              chown root:wheel "@darwinPolicyDirectory@/@target_bundleId@.plist"
-            '';
-          }
-          {
-            target_source = target.source;
-            inherit darwinPolicyDirectory;
-            target_bundleId = target.bundleId;
-          }
-        )
+        "install_policy ${target.source} ${lib.escapeShellArg "${darwinPolicyDirectory}/${target.bundleId}.plist"}"
       ) (attrValues darwinPolicyPlists);
 
       darwinExtensionManagedPreferencesActivation =
@@ -302,6 +288,8 @@ let
           ''
             /usr/bin/dscl /Local/Default -mcximport /Computers/localhost ${darwinExtensionManagedPreferences}
             /usr/bin/mcxrefresh -n ${lib.escapeShellArg config.system.primaryUser} || true
+            # The imported record cannot be compared, so keep a copy of its source.
+            install_policy ${darwinExtensionManagedPreferences} /var/db/chromium-extension-managed-preferences.plist
           '';
     in
     {
@@ -401,13 +389,25 @@ let
                 name = "activate-darwin-policies.sh";
                 text = ''
                   # shellcheck shell=bash
+                  chromium_policies_changed=
+                  install_policy() {
+                    if ! cmp -s "$1" "$2"; then
+                      install -m 0644 -o root -g wheel "$1" "$2"
+                      chromium_policies_changed=1
+                    fi
+                  }
                   install -d -m 0755 "@darwinPolicyDirectory@"
                   @darwinLegacyManagedPolicyCleanup@
                   @darwinLegacyExternalExtensionCleanup@
                   @darwinExtensionPolicyCleanup@
                   @darwinActivation@
                   @darwinExtensionManagedPreferencesActivation@
-                  killall cfprefsd 2>/dev/null || true
+                  # cfprefsd caches a file that is replaced behind its back. Restart
+                  # it only after a change: running applications, such as the menu
+                  # bar, stop receiving preference changes when it restarts.
+                  if [ -n "$chromium_policies_changed" ]; then
+                    killall cfprefsd 2>/dev/null || true
+                  fi
                 '';
               }
               {

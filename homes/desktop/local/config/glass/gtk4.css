@@ -1,0 +1,400 @@
+/* Liquid Glass, GTK 4. The compositor replaces the key, black at one alpha, by the
+ * material and adds rim, outline and shadow, so a surface paints that key once and
+ * nothing else that is partly transparent black. */
+
+/* Menus and popovers. The shadow is clear on purpose: GTK takes the popup's
+ * margin from its size, and the compositor's shadow needs that room. */
+popover.background:not(.magnifier) > contents {
+  background-color: @glass_key;
+  background-image: none;
+  border: none;
+  outline: none;
+  border-radius: 13px;
+  box-shadow:
+    inset 0 0 0 1px @glass_edge,
+    0 4px 16px 3px transparent;
+  color: @popover_fg_color;
+}
+
+/* The arrow overlaps the contents and would double the key. */
+popover.background:not(.magnifier) > arrow {
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* Row radius = 13px outer radius less the 6px padding. */
+popover.menu modelbutton,
+popover.menu list > row,
+popover.menu listview > row,
+popover.emoji-picker emoji {
+  border-radius: 7px;
+}
+
+popover.background separator {
+  background-color: alpha(white, 0.14);
+}
+
+/* Content inside glass is a neutral fill, never an opaque or black one. */
+popover.background .view,
+popover.background list,
+popover.background listview,
+popover.background gridview,
+popover.background columnview,
+popover.background textview,
+popover.background textview > text,
+popover.background calendar,
+popover.background flowbox,
+popover.background scrolledwindow,
+popover.background searchbar > revealer > box,
+popover.background actionbar > revealer > box,
+popover.background headerbar,
+popover.background toolbarview > .top-bar,
+popover.background toolbarview > .bottom-bar {
+  background-color: transparent;
+  box-shadow: none;
+}
+
+popover.background .card,
+popover.background list.boxed-list,
+popover.background list.content {
+  background-color: alpha(white, 0.08);
+  box-shadow: none;
+}
+
+/* Tooltips are small opaque plates. */
+tooltip.background {
+  background-color: mix(@window_bg_color, @window_fg_color, 0.15);
+  border: none;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px mix(@window_bg_color, @window_fg_color, 0.28);
+  color: @window_fg_color;
+}
+
+/* Toolbar capsules sit on an opaque band, so the application paints them.
+ * States only change variables; one rule per shape uses them. */
+headerbar,
+searchbar {
+  --capsule: alpha(@headerbar_fg_color, 0.13);
+  --capsule-hover: alpha(@headerbar_fg_color, 0.19);
+  --capsule-active: alpha(@headerbar_fg_color, 0.28);
+  --segment: alpha(@headerbar_fg_color, 0.12);
+  --segment-hover: alpha(@headerbar_fg_color, 0.07);
+  --segment-line: alpha(@headerbar_fg_color, 0.2);
+  --ink: @headerbar_fg_color;
+  --ink-disabled: alpha(@headerbar_fg_color, 0.3);
+  --rim-top: alpha(white, 0.21);
+  --rim-bottom: alpha(white, 0.16);
+  --rim-side: alpha(white, 0.04);
+}
+
+/* An unfocused window has flat capsules without a rim. GTK already draws an
+ * unfocused toolbar at half opacity, so these are twice what shows. */
+headerbar:backdrop,
+searchbar:backdrop {
+  --capsule: alpha(@headerbar_fg_color, 0.08);
+  --capsule-hover: alpha(@headerbar_fg_color, 0.14);
+  --capsule-active: alpha(@headerbar_fg_color, 0.2);
+  --segment: alpha(@headerbar_fg_color, 0.12);
+  --segment-hover: alpha(@headerbar_fg_color, 0.06);
+  --rim-top: transparent;
+  --rim-bottom: transparent;
+  --rim-side: transparent;
+}
+
+headerbar button {
+  --fill: var(--capsule);
+  --part: transparent;
+  --glyph: var(--ink);
+}
+
+headerbar button:hover {
+  --fill: var(--capsule-hover);
+  --part: var(--segment-hover);
+}
+
+headerbar button:checked {
+  --fill: var(--capsule-active);
+  --part: var(--segment);
+}
+
+headerbar button:active,
+headerbar button.keyboard-activating {
+  --fill: var(--capsule-active);
+  --part: var(--segment);
+}
+
+headerbar button:disabled {
+  --fill: var(--capsule);
+  --part: transparent;
+  --glyph: var(--ink-disabled);
+}
+
+/* Window buttons: small and quiet, as in the shell's own windows. */
+windowcontrols {
+  border-spacing: 8px;
+}
+
+windowcontrols.start:not(.empty) {
+  margin: 0 6px 0 8px;
+}
+
+windowcontrols.end:not(.empty) {
+  margin: 0 8px 0 6px;
+}
+
+windowcontrols > button {
+  min-width: 18px;
+  min-height: 18px;
+  margin: 0;
+  padding: 8px 0;
+}
+
+windowcontrols > button > image {
+  min-width: 18px;
+  min-height: 18px;
+  padding: 0;
+  -gtk-icon-size: 10px;
+}
+
+/* Single buttons. The child combinators leave out popovers, and .start and
+ * .end leave out title widgets. */
+headerbar
+  box.start
+  > button:not(.suggested-action):not(.destructive-action):not(.opaque),
+headerbar
+  box.end
+  > button:not(.suggested-action):not(.destructive-action):not(.opaque),
+headerbar
+  box.start
+  > :not(windowcontrols):not(splitbutton):not(spinbutton):not(.linked):not(
+    .suggested-action
+  ):not(.destructive-action):not(.opaque)
+  > button:not(.suggested-action):not(.destructive-action):not(.opaque),
+headerbar
+  box.end
+  > :not(windowcontrols):not(splitbutton):not(spinbutton):not(.linked):not(
+    .suggested-action
+  ):not(.destructive-action):not(.opaque)
+  > button:not(.suggested-action):not(.destructive-action):not(.opaque),
+headerbar
+  box.start
+  > :not(windowcontrols):not(splitbutton):not(.linked)
+  > menubutton:not(.suggested-action):not(.destructive-action):not(.opaque)
+  > button,
+headerbar
+  box.end
+  > :not(windowcontrols):not(splitbutton):not(.linked)
+  > menubutton:not(.suggested-action):not(.destructive-action):not(.opaque)
+  > button,
+headerbar
+  box.start
+  > *
+  > stack
+  > button:not(.suggested-action):not(.destructive-action):not(.opaque),
+headerbar
+  box.end
+  > *
+  > stack
+  > button:not(.suggested-action):not(.destructive-action):not(.opaque) {
+  background: var(--fill);
+  border-radius: 999px;
+  color: var(--glyph);
+  filter: none;
+  box-shadow:
+    inset 0 1px var(--rim-top),
+    inset 0 -1px var(--rim-bottom),
+    inset 0 0 0 1px var(--rim-side);
+}
+
+headerbar box.start button.suggested-action,
+headerbar box.end button.suggested-action,
+headerbar box.start button.destructive-action,
+headerbar box.end button.destructive-action {
+  border-radius: 999px;
+}
+
+/* Groups: one capsule round the parts an application joined itself. */
+headerbar box.start > .linked,
+headerbar box.end > .linked,
+headerbar box.start > * > .linked,
+headerbar box.end > * > .linked,
+headerbar
+  box.start
+  > splitbutton:not(.suggested-action):not(.destructive-action):not(.opaque),
+headerbar
+  box.end
+  > splitbutton:not(.suggested-action):not(.destructive-action):not(.opaque),
+headerbar
+  box.start
+  > *
+  > splitbutton:not(.suggested-action):not(.destructive-action):not(.opaque),
+headerbar
+  box.end
+  > *
+  > splitbutton:not(.suggested-action):not(.destructive-action):not(.opaque),
+headerbar viewswitcher,
+headerbar stackswitcher,
+headerbar toggle-group:not(.flat),
+headerbar entry:not(.flat),
+headerbar spinbutton:not(.flat),
+searchbar > revealer > box entry:not(.flat) {
+  background: var(--capsule);
+  border-radius: 999px;
+  box-shadow:
+    inset 0 1px var(--rim-top),
+    inset 0 -1px var(--rim-bottom),
+    inset 0 0 0 1px var(--rim-side);
+}
+
+headerbar .linked > button,
+headerbar .linked > menubutton > button,
+headerbar
+  splitbutton:not(.suggested-action):not(.destructive-action):not(.opaque)
+  > button,
+headerbar
+  splitbutton:not(.suggested-action):not(.destructive-action):not(.opaque)
+  > menubutton
+  > button,
+headerbar viewswitcher > button,
+headerbar stackswitcher > button {
+  background: var(--part);
+  border-radius: 999px;
+  color: var(--glyph);
+  filter: none;
+  box-shadow: none;
+}
+
+headerbar splitbutton > button:dir(ltr),
+headerbar splitbutton > menubutton > button:dir(rtl) {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+headerbar splitbutton > button:dir(rtl),
+headerbar splitbutton > menubutton > button:dir(ltr) {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+headerbar
+  splitbutton:not(.suggested-action):not(.destructive-action):not(.opaque)
+  > separator {
+  background: var(--segment-line);
+}
+
+/* The segments sit 3px inside the capsule; the outer size stays the same. */
+headerbar viewswitcher {
+  border-spacing: 0;
+}
+
+headerbar viewswitcher > button {
+  min-height: 24px;
+  margin: 3px;
+}
+
+headerbar toggle-group:not(.flat) > toggle {
+  border-radius: 999px;
+}
+
+headerbar toggle-group:not(.flat) > toggle:checked {
+  background: var(--segment);
+  color: var(--ink);
+  box-shadow: none;
+}
+
+headerbar entry:not(.flat),
+searchbar > revealer > box entry:not(.flat) {
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+/* A popover is a descendant of the toolbar button that opens it, so its
+ * fields and joined buttons need their plain look back. */
+popover.background entry:not(.flat),
+popover.background spinbutton:not(.flat) {
+  background: alpha(white, 0.1);
+  border-radius: 9px;
+  box-shadow: none;
+}
+
+popover.background .linked > button {
+  background: alpha(white, 0.1);
+  border-radius: 0;
+}
+
+popover.background .linked > button:hover {
+  background: alpha(white, 0.16);
+}
+
+popover.background .linked:not(.vertical) > button:first-child {
+  border-radius: 9px 0 0 9px;
+}
+
+popover.background .linked:not(.vertical) > button:last-child {
+  border-radius: 0 9px 9px 0;
+}
+
+popover.background entry:not(.flat) {
+  padding-left: 9px;
+  padding-right: 9px;
+}
+
+/* High contrast asks for an edge that is certain to be seen. */
+@media (prefers-contrast: more) {
+  popover.background:not(.magnifier) > contents {
+    box-shadow:
+      inset 0 0 0 1px alpha(white, 0.5),
+      0 4px 16px 3px transparent;
+  }
+
+  headerbar,
+  headerbar:backdrop,
+  searchbar,
+  searchbar:backdrop {
+    --rim-top: alpha(@headerbar_fg_color, 0.5);
+    --rim-bottom: alpha(@headerbar_fg_color, 0.5);
+    --rim-side: alpha(@headerbar_fg_color, 0.5);
+  }
+}
+
+/* Text Editor's document properties are an inspector: the same glass as a
+ * sidebar. Its window class makes it reachable from here. */
+window.org-gnome-TextEditor {
+  background-color: transparent;
+}
+
+window.org-gnome-TextEditor toolbarview > .top-bar {
+  background-color: var(--headerbar-bg-color);
+}
+
+/* The bottom sheet replaces the split view in a narrow window. */
+window.org-gnome-TextEditor bottom-sheet,
+window.org-gnome-TextEditor overlay-split-view > widget,
+window.org-gnome-TextEditor overlay-split-view > .overlay-pane {
+  background-color: var(--window-bg-color);
+}
+
+window.org-gnome-TextEditor overlay-split-view > .sidebar-pane {
+  background-color: @glass_key;
+  box-shadow: none;
+}
+
+window.org-gnome-TextEditor .sidebar-pane list.boxed-list,
+window.org-gnome-TextEditor .sidebar-pane .card {
+  background-color: alpha(white, 0.06);
+  box-shadow: none;
+}
+
+/* A dialog inside its window is a sheet above black content, so it has to be lighter
+   than the content to have an edge. */
+dialog.floating sheet {
+  --window-bg-color: #1c1c1e;
+  --view-bg-color: #1c1c1e;
+  --headerbar-bg-color: #1c1c1e;
+  --card-bg-color: rgb(255 255 255 / 7%);
+
+  background-color: #1c1c1e;
+  outline: 1px solid rgb(255 255 255 / 14%);
+  outline-offset: -1px;
+}

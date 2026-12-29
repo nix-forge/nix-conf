@@ -1,8 +1,12 @@
-{ lib, ... }: {
+{ lib, ... }:
+let
+  mkDefaults = import ../.mk-defaults.nix lib;
+in
+{
   programs.starship = {
-    enable = true;
+    enable = lib.mkDefault true;
 
-    settings = {
+    settings = mkDefaults {
       add_newline = false;
       # Keep a slow project or network filesystem from delaying every prompt.
       command_timeout = 250;

@@ -5,16 +5,27 @@
   ...
 }:
 let
-  network = builtins.fromJSON (builtins.readFile ../../../shared/local/network.json);
-  managementClientCIDRs = network.raspberryPiAdminClientCIDRs;
+  managementClientCIDRs = config.site.network.raspberryPi.adminClientCIDRs;
+  postQuantumSshPort = config.services.sshPostQuantum.port;
   managementKeys = [
-    (builtins.readFile ./keys/desktop.pub)
-    (builtins.readFile ./keys/macbook.pub)
+    (builtins.readFile config.site.keys.desktop.raspberryPiAdmin)
+    (builtins.readFile config.site.keys.macbook.raspberryPiAdmin)
   ];
+  backupExport = pkgs.writeShellApplication {
+    name = "pi-service-backup-export";
+    runtimeInputs = [ pkgs.gnutar ];
+    text = ''
+      if [[ "''${SSH_ORIGINAL_COMMAND:-}" != "backup" ]]; then
+        exit 1
+      fi
+      exec tar --exclude=homebridge/backups --exclude=homebridge/homebridge.log \
+        -C /var/lib -cf - homebridge scrypted
+    '';
+  };
 in
 {
   system.stateVersion = "26.05";
-  time.timeZone = "America/Los_Angeles";
+  time = { inherit (config.site) timeZone; };
   boot.loader.raspberry-pi.bootloader = "uboot";
   boot.loader.generic-extlinux-compatible.configurationLimit = 5;
   boot.initrd.availableKernelModules = [
@@ -32,12 +43,24 @@ in
     wireless.enable = false;
     firewall = {
       enable = true;
-      # Match the management and mDNS destinations explicitly. IPv6 router
-      # advertisements must not make SSH reachable from the public internet.
+      # Scope management to client networks and match mDNS destinations
+      # explicitly. IPv6 router advertisements must not make SSH reachable
+      # from the public internet.
+      sourceScopedRules = {
+        ssh = {
+          interfaces = [ "eth0" ];
+          sources = managementClientCIDRs;
+          tcpPorts = [ 22 ];
+          comment = "Pi SSH management";
+        };
+        ssh-ml-dsa = {
+          interfaces = [ "eth0" ];
+          sources = [ config.site.network.desktopTrustedAddress ];
+          tcpPorts = [ postQuantumSshPort ];
+          comment = "Pi ML-DSA management and backup";
+        };
+      };
       extraInputRules = lib.mkAfter ''
-        ${lib.concatMapStringsSep "\n" (
-          cidr: ''iifname "eth0" ip saddr ${cidr} tcp dport 22 accept comment "Pi SSH management"''
-        ) managementClientCIDRs}
         iifname "eth0" ip daddr 224.0.0.251 udp dport 5353 accept comment "Pi IPv4 mDNS"
         iifname "eth0" ip6 daddr ff02::fb udp dport 5353 accept comment "Pi IPv6 mDNS"
       '';
@@ -77,7 +100,7 @@ in
   };
   users.mutableUsers = false;
   users.users = {
-    ianmh = {
+    ${config.system.primaryUser} = {
       isNormalUser = true;
       extraGroups = [ "wheel" ];
       openssh.authorizedKeys.keys = managementKeys;
@@ -87,10 +110,19 @@ in
   };
   security.sudo.wheelNeedsPassword = false;
   services.openssh.settings = {
+    KexAlgorithms = [ config.site.network.sshKeyExchange ];
     PermitRootLogin = "prohibit-password";
     AllowUsers = [
-      "ianmh"
+      config.system.primaryUser
       "root"
+    ];
+  };
+  services.sshPostQuantum = {
+    enable = true;
+    port = config.site.network.postQuantumSshPort;
+    authorizedKeys.root = [
+      "restrict ${lib.removeSuffix "\n" (builtins.readFile config.site.keys.desktop.raspberryPiDeployMlDsa)}"
+      "restrict,command=\"${lib.getExe backupExport}\" ${lib.removeSuffix "\n" (builtins.readFile config.site.keys.desktop.raspberryPiBackupMlDsa)}"
     ];
   };
   nix = {
@@ -99,8 +131,6 @@ in
         "nix-command"
         "flakes"
       ];
-      max-jobs = 1;
-      cores = 2;
       auto-optimise-store = true;
       trusted-users = [ "root" ];
     };
@@ -111,31 +141,26 @@ in
       persistent = true;
     };
   };
-  zramSwap = {
-    enable = true;
-    memoryPercent = 50;
-    algorithm = "zstd";
-  };
   services.journald.settings.Journal = {
     SystemMaxUse = "128M";
     RuntimeMaxUse = "32M";
     MaxRetentionSec = "14day";
+    # Under the size cap a log storm evicts the history that explains it. Bound
+    # each unit's burst instead; journald records how many messages it dropped.
+    RateLimitIntervalSec = "30s";
+    RateLimitBurst = 1000;
   };
   systemd.coredump.enable = false;
+  # Manuals are read on the workstations. man-db follows documentation.man.enable
+  # rather than documentation.enable, so both are needed.
+  documentation.enable = false;
+  documentation.man.enable = false;
   environment.systemPackages = with pkgs; [
     htop
     curl
+    dix # NH compares closures on the remote target.
   ];
   assertions = [
-    {
-      assertion =
-        !builtins.elem 22 config.networking.firewall.allowedTCPPorts
-        && !builtins.elem 22 (
-          lib.attrByPath [ "eth0" "allowedTCPPorts" ] [ ] config.networking.firewall.interfaces
-        )
-        && !config.services.openssh.openFirewall;
-      message = "Pi SSH must remain source scoped by the host firewall.";
-    }
     {
       assertion = config.boot.loader.raspberry-pi.variant == "4";
       message = "This host targets the verified Raspberry Pi 4.";

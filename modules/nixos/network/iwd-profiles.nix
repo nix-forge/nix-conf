@@ -7,8 +7,7 @@
 }:
 let
   cfg = config.networking.wireless.iwd.runtimeProfiles;
-  validator = (import ../../../flake/runtime-packages.nix { inherit pkgs; }).iwdValidator;
-  materializer = (import ../../../flake/runtime-packages.nix { inherit pkgs; }).iwdMaterialize;
+  inherit (import ../.runtime-packages.nix pkgs) iwdValidator iwdMaterialize;
   runtimePath =
     path:
     lib.hasPrefix "/" path
@@ -81,11 +80,11 @@ in
     system.build.iwdProfileTools = pkgs.linkFarm "iwd-profile-tools" [
       {
         name = "materialize";
-        path = lib.getExe materializer;
+        path = lib.getExe iwdMaterialize;
       }
       {
         name = "validate";
-        path = lib.getExe' validator "validate-iwd-profile";
+        path = lib.getExe' iwdValidator "validate-iwd-profile";
       }
     ];
     systemd.services = lib.mapAttrs' (
@@ -103,10 +102,10 @@ in
           RemainAfterExit = true;
           UMask = "0077";
           ExecStart = myLib.systemd.execArgs [
-            (lib.getExe materializer)
+            (lib.getExe iwdMaterialize)
             profile.source
             "/var/lib/iwd"
-            (lib.getExe' validator "validate-iwd-profile")
+            (lib.getExe' iwdValidator "validate-iwd-profile")
             profile.profileType
           ];
         };

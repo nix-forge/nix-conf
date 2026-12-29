@@ -2,7 +2,7 @@
 members = [
   "scripts/native-package-selection",
   "modules/nixos/hardware/iocost-runtime",
-  "hosts/nixos/desktop/local/hardware/wooting-share",
+  "hosts/nixos/desktop/local/hardware/wooting/profile-share",
   "modules/nixos/virtualisation/control",
   "modules/shared/fonts/alias-tools",
 
@@ -38,6 +38,7 @@ members = [
   "modules/home/desktop/clipboard-observer",
   "modules/nixos/hardware/pairing-policy",
   "modules/home/desktop/idle-inhibitor",
+  "modules/home/desktop/monitor-kvm",
   "modules/home/libreoffice-assets/settings",
   "modules/home/xdg/directory-bookmarks-runtime",
   "modules/home/browsers/shared/install-registry-runtime",

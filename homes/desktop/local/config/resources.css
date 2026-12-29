@@ -1,0 +1,44 @@
+/* Resources. Loaded after its own style sheet. */
+
+/* The small graphs lie on the glass of the sidebar. */
+.small-graph {
+  border-radius: 6px;
+}
+
+.sidebar-item .caption {
+  font-size: 8.5pt;
+}
+
+.sidebar-item flowbox.dimmed {
+  opacity: 0.7;
+}
+
+.sidebar-pane list.navigation-sidebar > row {
+  margin-top: 1px;
+  margin-bottom: 1px;
+  border-radius: 9px;
+}
+
+.sidebar-pane list.navigation-sidebar > row:selected {
+  background-color: rgb(255 255 255 / 13%);
+}
+
+/* Table of applications and processes: rows in alternate shades, small headers. */
+.resources-columnview {
+  background-color: @view_bg_color;
+}
+
+.resources-columnview > header > button label {
+  font-size: 9pt;
+  font-weight: 500;
+  color: alpha(@view_fg_color, 0.62);
+}
+
+.resources-columnview > listview > row:hover {
+  background-color: rgb(255 255 255 / 9%);
+}
+
+.resources-columnview > listview > row:selected {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}

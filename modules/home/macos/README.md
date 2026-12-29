@@ -49,12 +49,92 @@ behavior for unprefixed commands.
 
 ## Applications
 
-`macos.applications.manageAll` defaults on and applies staged, running-aware
-updates to every selected top-level app. Vendor certificate signatures are
+### Mouse and trackpad scrolling
+
+The desktop compositor uses classic mouse-wheel direction and natural
+touchpad direction. macOS keeps its Natural Scrolling preference enabled for
+trackpads. `programs.classicMouseScroll.enable` adds a GUI launch agent that
+corrects the vertical direction of recognized physical mouse wheels. Each
+host applies the policy locally, so switching the mouse between hosts needs
+only the normal device handoff.
+
+After activation, open the installed **Classic Mouse Scroll** app from
+Finder or Spotlight and approve its request to modify scroll events in
+System Settings under Privacy & Security, Accessibility. Until then the
+agent exits and launchd retries it, so scrolling changes within about ten
+seconds of the grant. Confirm the same vertical wheel direction on both
+hosts and natural two-finger scrolling on the Mac. Check horizontal scroll,
+Shift-wheel, and the first movement after switching the mouse away and
+back. If the shared app installer reports that the helper is running during
+a replacement or retirement, stop its launch agent before retrying
+activation.
+
+```sh
+launchctl bootout --wait "gui/$(id -u)/org.nix-community.home.classic-mouse-scroll"
+```
+
+### Mouse pointer speed
+
+`homes/shared/local/mouse.nix` sets one pointer speed for both workstations,
+without acceleration. macOS applies the "Pointer acceleration" and tracking
+speed settings for mice at login, so sign out and back in after changing them.
+The trackpad has its own tracking speed and keeps its acceleration.
+
+### Accessibility indicator
+
+macOS 27 shows the "System & App Protection Override" Live Activity while an
+application uses accessibility access. `programs.quietIndicator.enable` hides
+it for `programs.quietIndicator.trustedApplications`. Every other application
+still shows it, and other Live Activities are unaffected.
+
+The trusted list defaults to the applications that declare a feature with the
+`accessibility` service in `macos.applicationCapabilities`. Declaring that
+capability therefore also silences the indicator for the application. Set the
+list explicitly to choose the bundle identifiers yourself. macOS matches the
+identifier only, not the signature.
+
+The first activation asks for access by itself. macOS requires this consent once
+and offers no way to declare it without device management. It can first ask
+whether Quiet Indicator may access data from other apps; allow it. Two dialogs
+follow, one for Control Center's `Preferences` folder and one for the file
+`com.apple.universalaccess.plist`. Choose Allow in both. After a canceled dialog,
+the next login or activation that restarts the agent asks again. If the indicator
+stays, open the installed **Quiet Indicator** app and grant access again. Check
+the state and the messages with:
+
+```sh
+"$HOME/Applications/Home Manager Apps/Quiet Indicator.app/Contents/MacOS/quiet-indicator" --check
+/usr/bin/log show --last 1h --predicate 'subsystem == "dev.ianmh.QuietIndicator"'
+```
+
+One untrusted application that is switched off in System Settings keeps the
+fallback menu bar icon visible, even while that application is not running.
+A trusted application that you switch on again in System Settings stays on until
+the agent next starts.
+
+Before removing the module, stop the launch agent and undo its changes while the
+app is still installed:
+
+```sh
+launchctl bootout --wait gui/$(id -u)/org.nix-community.home.quiet-indicator
+open -n -a "Quiet Indicator" --args --restore
+```
+
+After the log confirms the result, and before the next login, remove the module
+and activate the configuration.
+
+Without the restore step the trusted applications stay hidden and macOS shows the
+fallback icon for them. The
+[package guide](../../../pkgs/pkgs/by-name/qu/quiet-indicator/README.md) describes
+how the app works and its limits.
+
+### Managed app copies
+
+Set `macos.applications.manageAll = true` to apply staged, running-aware
+updates to every selected top-level app. It is off by default. Vendor certificate signatures are
 preserved; ad-hoc/unsigned inputs use an explicitly enrolled persistent local
-Code Signing identity. Unchanged copies remain untouched. See the
-[identity setup and recovery procedure](../../../docs/operations/darwin-application-readiness.md#shared-application-identity-and-updates)
-before the first activation. These policies never grant privacy permissions.
+Code Signing identity. Unchanged copies remain untouched. These policies never
+grant privacy permissions.
 
 `macos.applications` keeps copied Home Manager apps as the canonical Launch
 Services registrations. It runs after `copyApps` and before launch agents start.
@@ -79,8 +159,7 @@ command does not reset Spotlight or the Launch Services database.
 
 Spotlight Settings shortcuts are separate from app installations. Use
 Command-Space, then Command-1 for Applications browse mode. Showing `.app`
-extensions does not establish that a result is a duplicate. See the
-[investigation and native validation](../../../docs/research/macos-spotlight-applications-research.md).
+extensions does not establish that a result is a duplicate.
 
 ## Dock
 
@@ -110,41 +189,50 @@ print every planned command and do not read, write, or create cache files.
 
 ## Finder favorites
 
-`macos.finderFavorites` installs the source-built, arm64-native
-`finder-favorites` tool and writes a versioned JSON configuration. Managed
-favorites form a block at the top or bottom; unlisted favorites are never
-deleted and retain their relative order. Identity is based on canonical paths,
-so duplicate display labels are safe.
+`macos.finderFavorites.entries` is the complete Favorites list in the Finder
+sidebar: directories as absolute paths, in order. Each Home Manager activation
+makes the sidebar match it. Every row that is not listed is removed, including
+rows added in Finder, and the activation log names it. macOS 27 keeps AirDrop,
+iCloud and Recents in other lists, which the module does not touch. Disabling
+the module leaves the last list in place.
 
-The mode can be `manual`, `initialize`, or `reconcile`. Manual mode does not
-write Finder state. Initialize mode applies once and leaves later changes
-alone. Reconcile mode repairs drift during each Home Manager activation. Both
-writing modes require `allowDeprecatedBackend = true` because Apple provides no
-supported API and has deprecated the remaining `LSSharedFileList` interface.
+If a listed directory is missing, for example on an unmounted volume, nothing
+changes. Any failure prints a warning and activation continues. macOS can refuse
+to add or move Desktop or Documents. The log then names the folder and the other
+entries still apply. Give the terminal that runs the activation access to that
+folder in System Settings under Privacy & Security, or arrange the row in
+Finder.
 
-The tool rejects root, avoids network-volume mounting and interactive
-resolution, locks concurrent invocations, journals each transaction, rolls
-back failed writes, and verifies the final snapshot. Tests use an in-memory
-adapter and never access the live sidebar. If Apple removes the backend, switch
-the module to manual mode and drag the generated directories into Finder.
+The module edits the list through `LSSharedFileList`, which Apple has deprecated
+without a supported replacement. If a macOS release removes it, disable the
+module and arrange Favorites in Finder.
 
 ## OCR capture
 
-`macos.ocrCapture` installs the all-Swift `pkgs.ocr-capture` application from
-`nixpkgs-personal` and launches its stable copied app bundle from AeroSpace.
-The only desktop action is region OCR. It delegates the complete selection to
-macOS's built-in Screenshot service, recognizes the clipboard image locally
-with Vision, replaces it with plain text, and exits. There is no custom overlay,
-cursor, HUD, notification, review window, history, speech, or clipboard expiry.
+`macos.ocrCapture.enable` installs **OCR Capture**. Its shortcut starts the
+macOS screenshot selection: drag over a region, or press Space to pick a
+window. The app recognizes the text on the Mac, puts it on the clipboard, shows
+a short notice and quits. If you press Escape or the selection has no text, the
+clipboard does not change.
 
-The module configures accurate, fast, or adaptive recognition; languages and
-custom words; raw, lines, paragraph, code, table, and Markdown rendering; image
-bounds; and a recognition timeout. macOS controls the cursor, coordinates,
-selection behavior, permission interface, cancellation, and capture sound.
+`shortcut` defaults to `cmd-shift-7` and keeps every line of the selection, which
+suits code, lists and tables. For prose, `paragraphs.enable` adds
+`paragraphs.shortcut`, `cmd-shift-8` by default, which joins the wrapped lines of
+each paragraph. Both apply to Rift and AeroSpace, and `null` binds nothing. The
+shortcuts open the copied app through Launch Services. If a window manager
+started the executable directly, macOS would check the window manager's Screen
+Recording permission instead of the app's.
 
-Public Nix builds are ad-hoc signed; set `signingIdentity` to a local Apple
-Development or Developer ID identity to re-sign the copied app without placing
-a private key in the Nix store.
+The first use asks for Screen Recording permission for OCR Capture. Allow it in
+System Settings under Privacy & Security, then press the shortcut again. With
+`macos.applications.manageAll`, the app has a persistent local signature and
+keeps the permission after updates. Without it, the signature is ad hoc and
+macOS can ask again after an update.
+
+The first recognition after installation or a macOS update can take up to a
+minute while macOS prepares its text models. The
+[package guide](../../../pkgs/pkgs/by-name/oc/ocr-capture/README.md) describes
+how the app works.
 
 ## Application capability readiness
 
@@ -152,5 +240,4 @@ a private key in the Nix store.
 selected application modules. `hm-macos-readiness --check` verifies bundle
 identity and reports permission state conservatively, without prompts or writes.
 Explicit `--guide` and `--verify` modes support attended GUI feature tests and
-private historical receipts. See the [runbook](../../../docs/operations/darwin-application-readiness.md)
-for optional feature selection, exit codes, signing repairs and validation limits.
+private historical receipts.

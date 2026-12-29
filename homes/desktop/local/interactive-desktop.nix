@@ -1,18 +1,39 @@
 {
   config,
+  inputs,
   lib,
   pkgs,
+  self,
+  system,
   ...
 }:
+let
+  fixes = import ../../../overlays/temporary { inherit inputs pkgs; };
+in
 {
   # Keep the workstation's interactive shell explicit. The generic modules
   # remain reusable in lightweight, recovery, and non-Hyprland profiles.
   desktop.enable = true;
   desktop.noctalia.enable = true;
-  # Keep the existing charcoal application artwork in both Noctalia modes.
-  # Stylix owns GTK and Qt icon selection, without a competing runtime hook.
-  stylix.icons.dark = lib.mkForce "Noctalia-Apps-Dark";
-  stylix.icons.light = lib.mkForce "Noctalia-Apps-Dark";
+  gtk.gtk3.extraConfig.gtk-overlay-scrolling = true;
+  gtk.gtk4.extraConfig.gtk-overlay-scrolling = true;
+  # UWSM can retain DISPLAY while the Xwayland listener is unavailable.
+  home.file."${config.home.homeDirectory}/.Xresources".onChange = lib.mkForce ''
+    if [[ -n ''${DISPLAY:-} ]] && ${lib.getExe pkgs.xrdb} -query >/dev/null 2>&1; then
+      ${lib.getExe pkgs.xrdb} -merge ${lib.escapeShellArg "${config.home.homeDirectory}/.Xresources"}
+    fi
+  '';
+  stylix.targets.gtk.extraCss =
+    let
+      inherit (config.wayland.windowManager.hyprland.settings.config.decoration) rounding;
+    in
+    ''
+      /* Match the compositor on client-decorated windows with exposed corners. */
+      window.csd:not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) {
+        border-radius: ${toString rounding}px;
+      }
+    ''
+    + builtins.readFile ./config/scrollbars.css;
   # "Prevent sleep while running" should preserve tasks without leaving the
   # unlocked desktop or OLED display awake through Chromium's native inhibitor.
   desktop.idle.backgroundAppClasses = [ "chatgpt" ];
@@ -37,27 +58,26 @@
         "org.gnome.Calendar"
         "org.gnome.Papers"
         "noctalia-settings"
-        "org.gnome.SystemMonitor"
+        "org.gnome.Resources"
       ];
     };
-    darkAppIcons.enable = true;
-    symbolicBarIcons = {
+    darkAppIcons = {
       enable = true;
-      # ChatGPT sends a static app bitmap without a theme icon name. Limit the
-      # override to this known case so other tray pixmaps retain their badges.
-      trayOverrides.ChatGPT = "indicator-chatgpt";
-      # Bitwarden supplies a blue tray bitmap. Use Papirus's monochrome shield.
-      trayOverrides.Bitwarden = "bitwarden-tray";
-      # Use Discord's monochrome glyph for Vesktop's tray bitmap.
-      trayOverrides.Vesktop = "discord-tray";
-      # Zoom sends a colored pixmap without an icon name; use its symbolic logo.
-      trayOverrides.zoom = "zoom-symbolic";
+      nativeArtwork = {
+        firefox = "${config.programs.firefox.package}/share/icons/hicolor/128x128/apps/firefox.png";
+        google-chrome = "${pkgs.google-chrome}/share/icons/hicolor/256x256/apps/google-chrome.png";
+        noctalia = "${pkgs.noctalia.src}/assets/noctalia.svg";
+        "org.moonfin.linux" = "${pkgs.moonfin}/share/icons/hicolor/512x512/apps/org.moonfin.linux.png";
+        "ai.storyteller.gridcraft" =
+          "${pkgs.gridcraft}/share/icons/hicolor/scalable/apps/ai.storyteller.gridcraft.svg";
+        "ai.storyteller.lightcraft" =
+          "${pkgs.lightcraft}/share/icons/hicolor/scalable/apps/ai.storyteller.lightcraft.svg";
+      };
     };
     nightLight = {
       enable = true;
       dayTemperature = 6500;
-      # Noctalia's blue gamma table reaches zero at 1900 K. See
-      # docs/night-light-sleep-evidence.md for the evidence and limitations.
+      # Noctalia's blue gamma table reaches zero at 1900 K.
       nightTemperature = 1900;
       # The one-hour fade finishes at 20:00, three hours before a 23:00
       # bedtime. The existing morning fade finishes at 07:00.
@@ -69,10 +89,21 @@
       enableDdcutil = true;
     };
   };
+  # The keyboard on the ASUS display's hub is shared with a MacBook that sleeps.
+  desktop.monitorKvm.enable = true;
   desktop.bar.networkCommand = "iwgtk";
   desktop.applications.networkBackend = "iwd";
   desktop.applications.sessionLauncher = "uwsm app --";
-  desktop.workflow.terminalCommand = "uwsm app -- ${lib.getExe pkgs.ghostty}";
+  desktop.applications.fileManagerPackage =
+    lib.mkIf (fixes.supports "nautilus-compact-sidebar" pkgs.nautilus)
+      (self.packages.${system}.nautilus-compact-sidebar.override { inherit (pkgs) nautilus; });
+  dconf.settings = {
+    "org/gnome/nautilus/icon-view".default-zoom-level = "small-plus";
+    "org/gnome/nautilus/list-view".default-zoom-level = "small";
+  };
+  # Ghostty's desktop service starts it on demand and opens a fresh window on
+  # subsequent invocations. UWSM exports the graphical session to D-Bus.
+  desktop.workflow.terminalCommand = "${lib.getExe config.programs.ghostty.package} +new-window --working-directory=${lib.escapeShellArg config.home.homeDirectory}";
 
   # Older revisions linked these generated files directly into the Nix store.
   # Home Manager treats those links as foreign and otherwise blocks the first
@@ -80,8 +111,6 @@
   xdg.configFile."hypr/hyprland.lua".force = true;
   xdg.configFile."noctalia/config.toml".force = true;
   xdg.configFile."systemd/user/noctalia.service".force = true;
-
-  # Zen launch placement and its shared budget live in browsers/session.nix.
 
   # ChatGPT splits its processes between Chromium and UWSM scopes. Bound the
   # Chromium group because the measured scope retained nearly 8 GiB resident
@@ -95,7 +124,7 @@
     MemoryMax=12G
     OOMPolicy=continue
   '';
-  # Allow cold agent/tool memory to spill to disk after zram fills. A 4 GiB
+  # Allow cold agent/tool memory to spill to swap. A 4 GiB
   # swap ceiling pinned anonymous pages while the host still had swap space.
   # Keep this allowance in its own file so a scoped repair can install it
   # without replacing the running Home Manager generation's other limits.
@@ -122,7 +151,7 @@
     let
       entry = pkgs.makeDesktopItem {
         name = "noctalia-settings";
-        desktopName = "Desktop Settings";
+        desktopName = "System Settings";
         exec = "${lib.getExe config.programs.noctalia.package} msg settings-open";
         icon = "preferences-system";
         categories = [ "Settings" ];
@@ -138,10 +167,12 @@
     Hidden=true
   '';
 
-  # Reviewed photographs and telescope observations, cropped to the 4K display.
-  # Each connection contributes only to supported, enabled wallpaper categories.
+  # Rotate nature and cityscapes on the 4K display. Astronomy downloads are opt-in.
   desktop.wallpaper = {
     enable = true;
+    motion.enable = true;
+    initialFetches = 1;
+    categories.space.enable = false;
     connections = {
       esaHubble.enable = true;
       esaWebb.enable = true;

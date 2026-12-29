@@ -7,7 +7,7 @@ use std::{
     collections::HashSet,
     env,
     fs::{self, DirBuilder, File, OpenOptions},
-    io::{self, Write},
+    io::{self, Read, Write},
     os::unix::{ffi::OsStrExt, fs::DirBuilderExt},
     path::{Path, PathBuf},
     process::{Command, Output},
@@ -97,7 +97,7 @@ fn common(repo: &Path) -> Result<PathBuf> {
 }
 fn key(path: &Path) -> String {
     format!(
-        "{}",
+        "{:x}",
         base16ct::HexDisplay(&Sha256::digest(path.as_os_str().as_bytes()))
     )
 }
@@ -138,6 +138,18 @@ fn scan(root: &Path, depth: usize) -> Result<Vec<PathBuf>> {
         return Ok(vec![root.to_owned()]);
     }
     if depth == 0 {
+        return Ok(vec![]);
+    }
+    // A tagged cache can contain package-manager markers named .git.
+    const CACHE_TAG_SIGNATURE: &[u8; 43] = b"Signature: 8a477f597d28d172789f06886806bc55";
+    let tag = root.join("CACHEDIR.TAG");
+    let mut header = [0; CACHE_TAG_SIGNATURE.len()];
+    if fs::symlink_metadata(&tag).is_ok_and(|metadata| metadata.is_file())
+        && File::open(&tag)
+            .and_then(|mut file| file.read_exact(&mut header))
+            .is_ok()
+        && &header == CACHE_TAG_SIGNATURE
+    {
         return Ok(vec![]);
     }
     let mut children = fs::read_dir(root)?

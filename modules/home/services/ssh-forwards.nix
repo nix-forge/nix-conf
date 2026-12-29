@@ -31,6 +31,12 @@ let
       "-F"
       forward.sshConfigFile
     ]
+    # A StandardErrorPath file is never rotated, so on macOS ssh logs through
+    # syslog(3) instead. Errors and fatal messages reach the unified log, whose
+    # retention macOS bounds. Info-level lines such as a keepalive timeout stay
+    # in memory only, and the lines ssh writes straight to standard error when
+    # the peer closes the connection are discarded.
+    ++ lib.optional isDarwin "-y"
     ++ [
       "-N"
       "-T"
@@ -60,7 +66,6 @@ let
       "${bracket forward.bindAddress}:${toString forward.bindPort}:${bracket forward.targetAddress}:${toString forward.targetPort}"
       forward.host
     ];
-  logDirectory = name: "${config.xdg.stateHome}/ssh-forwards/${name}";
 in
 {
   key = "nix-conf/ssh-forwards/homeManager";
@@ -138,8 +143,8 @@ in
           };
           restartSeconds = lib.mkOption {
             type = lib.types.ints.positive;
-            default = 10;
-            description = "Service-manager retry delay after disconnects.";
+            default = 30;
+            description = "Service-manager retry delay after disconnects. SSH reports no reachability change, so an unreachable host is retried at this interval. launchd applies it between process starts, so a session that outlived it restarts at once; systemd waits this long after every exit.";
           };
         };
       }
@@ -212,18 +217,8 @@ in
           ThrottleInterval = forward.restartSeconds;
           ProcessType = "Background";
           UMask = 63;
-          StandardOutPath = "${logDirectory name}/out.log";
-          StandardErrorPath = "${logDirectory name}/err.log";
         };
       }) active
-    );
-    home.activation.sshForwardLogDirectories = lib.mkIf isDarwin (
-      lib.hm.dag.entryBetween [ "setupLaunchAgents" ] [ "writeBoundary" ] (
-        lib.concatMapStringsSep "\n" (name: ''
-          run ${lib.getExe' pkgs.coreutils "mkdir"} -p -m 0700 -- ${lib.escapeShellArg (logDirectory name)}
-          run ${lib.getExe' pkgs.coreutils "chmod"} 0700 -- ${lib.escapeShellArg (logDirectory name)}
-        '') (lib.attrNames active)
-      )
     );
   };
 }

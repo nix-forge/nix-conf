@@ -7,7 +7,7 @@
 }:
 let
   writeShellApplication = myLib.writers.writeShellApplication { inherit pkgs; };
-  runner = (import ../../../../flake/runtime-packages.nix { inherit pkgs; }).applicationRecovery;
+  runner = (import ../../.runtime-packages.nix pkgs).applicationRecovery;
   cfg = config.services.applicationRecovery;
   commandOption =
     description:

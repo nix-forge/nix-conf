@@ -1,13 +1,20 @@
 {
   config,
+  lib,
   myLib,
   pkgs,
   ...
 }:
 let
   checkedShellText = myLib.writers.checkedShellText { inherit pkgs; };
-  network = builtins.fromJSON (builtins.readFile ../../../../shared/local/network.json);
-  userHome = config.users.users.ianmh.home;
+  userHome = config.users.users.${config.system.primaryUser}.home;
+  policy = myLib.ssh.postQuantum;
+  target = (import ../../../../shared/local/ssh-targets.nix).raspberryPi;
+  sshConfig = policy.clientConfig {
+    inherit pkgs target;
+    name = "pi-backup";
+    identityFile = "${userHome}/.ssh/id_mldsa87_pi_backup";
+  };
 in
 {
   # Pull mutable Homebridge and Scrypted state once a week. The Pi only
@@ -18,15 +25,12 @@ in
     after = [ "homelab-lan-ready.service" ];
     requires = [ "homelab-lan-ready.service" ];
     path = with pkgs; [
-      age
       coreutils
-      findutils
-      openssh
       zstd
     ];
     serviceConfig = {
       Type = "oneshot";
-      User = "ianmh";
+      User = config.system.primaryUser;
       StateDirectory = "raspberry-pi-homebridge-backups";
       StateDirectoryMode = "0700";
       UMask = "0077";
@@ -46,25 +50,44 @@ in
               # shellcheck shell=bash
               set -euo pipefail
               stamp="$(date -u +%Y%m%dT%H%M%SZ)"
-              backup="''${STATE_DIRECTORY}/''${stamp}.tar.zst.age"
-              partial="''${backup}.partial"
-              trap 'rm -f "$partial"' EXIT
+              backup="$STATE_DIRECTORY/$stamp.backup"
+              stage="$(mktemp -d -- "$STATE_DIRECTORY/.backup.XXXXXXXX")"
+              cleanup() {
+                if [[ -d "$stage" ]]; then
+                  rm -f -- "$stage/archive.cms" "$stage/archive.sig"
+                  rmdir -- "$stage"
+                fi
+              }
+              trap cleanup EXIT
 
-              ssh -T -S none -o BatchMode=yes -o IdentitiesOnly=yes \
-                -o StrictHostKeyChecking=yes -i @userHome@/.ssh/id_ed25519 \
-                ianmh@@network_raspberryPiServerAddress@ \
-                'sudo -n tar --exclude=homebridge/backups --exclude=homebridge/homebridge.log -C /var/lib -cf - homebridge scrypted' |
+              openssl() {
+                env -u OPENSSL_CONF_INCLUDE -u OPENSSL_MODULES OPENSSL_CONF=/dev/null \
+                  @openssl@ "$@"
+              }
+
+              @ssh@ -F @sshConfig@ -T root@@targetAddress@ backup |
                 zstd -q -1 -c |
-                age -R @raspberry_pi_keys_desktop_pub@ -o "$partial"
+                openssl cms -encrypt -binary -stream -outform DER -aes-256-gcm -keyid \
+                  -recip @desktopRecipient@ -recip @macbookRecipient@ \
+                  -recip_kdf HKDF-SHA256 -aes256-wrap -out "$stage/archive.cms"
 
-              mv "$partial" "$backup"
-              trap - EXIT
+              openssl pkeyutl -sign -rawin -inkey @signingKey@ \
+                -in "$stage/archive.cms" -out "$stage/archive.sig"
+              openssl pkeyutl -verify -rawin -pubin -inkey @signingPublicKey@ \
+                -in "$stage/archive.cms" -sigfile "$stage/archive.sig" >/dev/null
+
+              mv -T --update=none-fail -- "$stage" "$backup"
             '';
           }
           {
-            inherit userHome;
-            network_raspberryPiServerAddress = network.raspberryPiServerAddress;
-            raspberry_pi_keys_desktop_pub = ../../../raspberry-pi/local/keys/desktop.pub;
+            ssh = lib.getExe (policy.package pkgs);
+            inherit sshConfig;
+            targetAddress = target.address;
+            openssl = lib.getExe' (lib.getBin pkgs.openssl_4_1) "openssl";
+            desktopRecipient = ./homebridge-backup-desktop.pem;
+            macbookRecipient = ./homebridge-backup-macbook.pem;
+            signingKey = lib.escapeShellArg "${userHome}/.local/state/nix-conf/pi-backup-signing-v1/identity.pem";
+            signingPublicKey = ./homebridge-backup-signer.pem;
           };
     };
   };

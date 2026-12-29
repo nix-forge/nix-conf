@@ -47,15 +47,17 @@ in
           ];
         })
     );
-    mutableExtensionsDir = false;
-    profiles.default = {
-      enableExtensionUpdateCheck = false;
-      # Home Manager still emits the retired boolean. VS Code 1.142 migrates
-      # it on every startup, attempting to edit our immutable settings file.
-      userSettings = lib.mkIf (lib.versionAtLeast cfg.extensionCompatibilityVersion "1.142.0") {
-        "extensions.autoUpdate" = lib.mkForce "off";
-      };
-      enableUpdateCheck = false;
+    # Home Manager merges declared values into the writable profile so VS Code
+    # can persist its own settings and migrations.
+    profiles.default.mutableUserSettings = lib.mkDefault true;
+    profiles.default.userSettings = {
+      # Nix owns updates. Declare this once for local and Remote SSH settings.
+      "update.mode" = "none";
+      "extensions.autoCheckUpdates" = false;
+      # VS Code 1.142 migrates the old boolean at startup, which requires a
+      # writable settings file. Emit the value accepted by the selected editor.
+      "extensions.autoUpdate" =
+        if lib.versionAtLeast cfg.extensionCompatibilityVersion "1.142" then "off" else false;
     };
   };
 }

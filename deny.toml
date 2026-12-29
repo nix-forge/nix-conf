@@ -24,6 +24,9 @@ allow = [
 # Existing HTML/CSS parsing dependencies carry file-level copyleft licenses.
 # Keep permission scoped to the reviewed packages and locked versions.
 exceptions = [
+  { name = "libfuzzer-sys", version = "=0.4.13", allow = [
+    "NCSA",
+  ] },
   { name = "cssparser", version = "=0.38.0", allow = [
     "MPL-2.0",
   ] },

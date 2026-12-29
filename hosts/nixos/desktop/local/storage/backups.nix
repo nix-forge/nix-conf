@@ -25,6 +25,9 @@ let
     cacheRoot
     scratchRoot
     "/home/*/.cache"
+    # GVFS falls back to this FUSE mount without a runtime directory. Only its
+    # owner can read it, so Restic would report an incomplete backup.
+    "/home/*/.gvfs"
     "/home/*/.local/share/docker"
     "/var/lib/docker"
     "/var/lib/containerd"
@@ -77,10 +80,7 @@ let
     '';
   };
   credentialPath = lib.types.strMatching "/[^\n\r ]+";
-  helper =
-    lib.getExe'
-      (import ../../../../../flake/runtime-packages.nix { inherit pkgs; }).desktopStorageRuntime
-      "desktop-backup-helper";
+  helper = lib.getExe' pkgs.workstation-runtime.desktopStorageRuntime "desktop-backup-helper";
   helperConfig = pkgs.writeText "desktop-backup-policy.json" (
     builtins.toJSON {
       stateDirectory = "/var/lib/desktop-storage";

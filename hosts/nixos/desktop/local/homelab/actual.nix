@@ -17,7 +17,7 @@ let
   identityOrigin = "https://identity.${config.homelab.operations.lanHttps.domain}";
   backupDestinations = config.hardware.storage.encryptedRoot.backup.destinations;
   actualCli = inputs.nixpkgs-personal.packages.${pkgs.stdenv.hostPlatform.system}.actual-cli;
-  inherit ((import ../../../../../flake/runtime-packages.nix { inherit pkgs; })) actualProtocols;
+  inherit (pkgs.workstation-runtime) actualProtocols;
   actualCommand = writeShellApplication {
     name = "actual";
     runtimeInputs = [ pkgs.util-linux ];
@@ -85,19 +85,25 @@ in
 
   nixSeal.secrets = {
     homelab-actual-username = {
-      phase = "services";
-      owner = "ianmh";
+      owner = config.system.primaryUser;
       group = "users";
+      restartUnits = [
+        "actual-vault-ready.service"
+        "homelab-actual-identity.service"
+      ];
     };
     homelab-actual-password = {
-      phase = "services";
-      owner = "ianmh";
+      owner = config.system.primaryUser;
       group = "users";
+      restartUnits = [
+        "actual-vault-ready.service"
+        "homelab-actual-identity.service"
+      ];
     };
     homelab-actual-oidc-secret = {
-      phase = "services";
       owner = "actual";
       group = "actual";
+      restartUnits = [ "homelab-actual-identity.service" ];
     };
   };
 
@@ -126,19 +132,16 @@ in
       homelab-actual-identity = {
         requires = [
           "keycloak.service"
-          "nix-seal-activate.service"
+          "nix-seal.service"
         ];
         after = [
           "keycloak.service"
-          "nix-seal-activate.service"
+          "nix-seal.service"
         ];
         serviceConfig = {
           Type = "oneshot";
           RemainAfterExit = true;
-          ExecStart = "${
-            lib.getExe' (import ../../../../../flake/runtime-packages.nix { inherit pkgs; }).actualProtocols
-              "actual-identity"
-          } http://127.0.0.1:${toString config.services.keycloak.settings.http-port} ${lib.escapeShellArg actualOrigin}";
+          ExecStart = "${lib.getExe' actualProtocols "actual-identity"} http://127.0.0.1:${toString config.services.keycloak.settings.http-port} ${lib.escapeShellArg actualOrigin}";
           LoadCredential = [
             "admin:${config.nixSeal.secrets.homelab-identity-admin-env.path}"
             "username:${config.nixSeal.secrets.homelab-actual-username.path}"
@@ -194,11 +197,11 @@ in
       actual-vault-ready = {
         requires = [
           "srv-actual.mount"
-          "nix-seal-activate.service"
+          "nix-seal.service"
         ];
         after = [
           "srv-actual.mount"
-          "nix-seal-activate.service"
+          "nix-seal.service"
         ];
         script = checkedShellText {
           name = "prepare-actual-runtime";
@@ -211,15 +214,16 @@ in
                   test "$(@pkgs_util_linux@/bin/findmnt -rn -o SOURCE --target @mount@)" = /dev/mapper/@mapper@
                   chmod 0711 @mount@
                   install -d -m 0700 -o actual -g actual @mount@/server
-                  install -d -m 0700 -o ianmh -g users @mount@/cli /run/nix-seal/actual-cli
-                  install -m 0400 -o ianmh -g users "$CREDENTIALS_DIRECTORY/username" /run/nix-seal/actual-cli/username
-                  install -m 0400 -o ianmh -g users "$CREDENTIALS_DIRECTORY/password" /run/nix-seal/actual-cli/password
+                  install -d -m 0700 -o @primaryUser@ -g users @mount@/cli /run/nix-seal/actual-cli
+                  install -m 0400 -o @primaryUser@ -g users "$CREDENTIALS_DIRECTORY/username" /run/nix-seal/actual-cli/username
+                  install -m 0400 -o @primaryUser@ -g users "$CREDENTIALS_DIRECTORY/password" /run/nix-seal/actual-cli/password
                 '';
               }
               {
                 pkgs_util_linux = pkgs.util-linux;
                 inherit mount;
                 inherit mapper;
+                primaryUser = lib.escapeShellArg config.system.primaryUser;
               };
         };
         serviceConfig = {
@@ -256,7 +260,11 @@ in
           "oidc-secret:${config.nixSeal.secrets.homelab-actual-oidc-secret.path}"
         ];
         # The image is provisioned separately with an attended recovery key.
-        # Let the timer activate Actual only after that image exists.
+        # A timer starts Actual so that a missing image skips the whole
+        # transaction and a start that fails on a dependency is retried each
+        # minute. While the server runs the timer stays parked and does not
+        # elapse. Plain boot activation would do once the image always exists
+        # and no dependency can fail transiently.
         wantedBy = lib.mkForce [ ];
         requires = [
           "actual-vault-ready.service"

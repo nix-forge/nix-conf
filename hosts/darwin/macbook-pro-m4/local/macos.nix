@@ -1,25 +1,22 @@
+let
+  mouse = import ../../../../homes/shared/local/mouse.nix;
+in
 {
   # Handy owns dictation globally; Fn must not launch a second recognizer.
   system.defaults.hitoolbox.AppleFnUsageType = "Do Nothing";
 
+  # Tracking speed is a plain multiplier only while acceleration is off. macOS
+  # reads both at login.
+  system.defaults.".GlobalPreferences"."com.apple.mouse.scaling" = mouse.speed;
+
   macos.preferences = {
-    enable = true;
+    customUserPreferences.NSGlobalDomain."com.apple.mouse.linear" = true;
     motion = "instant";
     instantPrivateDefaults = true;
-    reduceTransparency = false;
-    fontSmoothing = false;
-    showHiddenFiles = true;
-    showDesktopIcons = false;
     showBatteryPercentage = false;
     showSiriInMenuBar = false;
     showPasswordsInMenuBar = false;
     showSpotlightInMenuBar = false;
-    screenshotDirectory = "/Users/ianmh/Pictures/Screenshots";
     cleanupLegacyDefaults = true;
-
-    safari = {
-      enableDeveloperMenu = true;
-      openSafeDownloads = false;
-    };
   };
 }

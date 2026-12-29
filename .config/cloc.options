@@ -1,0 +1,16 @@
+# Count the tracked working tree. Submodules have their own source inventories.
+--vcs=git
+
+# Include recognized language templates and count each tracked source path.
+--autoconf
+--skip-uniqueness
+
+# This repository uses .rules for udev and USBGuard.
+--read-lang-def=.config/cloc-languages.txt
+--force-lang=Linux Rules,rules
+
+# Keep the report focused on implementation and configuration.
+--exclude-lang=Markdown,Text,diff
+--fullpath
+--not-match-d=(?:^|/)docs(?:/|$)
+--not-match-f=(?:^|/)(?:[^/]+\.lock|package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|bun\.lockb)$

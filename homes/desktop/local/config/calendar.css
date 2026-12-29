@@ -1,0 +1,302 @@
+/* GNOME Calendar. Loaded after its own style sheet, for the layout of
+ * gnome-calendar-toolbar: the date in a row of its own above the view. */
+:root {
+  --today: #df3034;
+  --line: rgb(255 255 255 / 11%);
+  --quiet: rgb(245 245 247 / 60%);
+  --event-border-radius: 5px;
+}
+
+/* The month and its buttons. */
+.date-bar {
+  padding: 2px 14px 10px 18px;
+  border-spacing: 12px;
+}
+
+.date-title,
+.date-title > button {
+  font-size: 20pt;
+  font-weight: 400;
+  color: @view_fg_color;
+}
+
+.date-title > button {
+  margin: 0 0 0 -8px;
+  padding: 0 8px;
+  border-radius: 9px;
+}
+
+.date-buttons > button {
+  min-height: 28px;
+  padding: 0 7px;
+  background-color: rgb(255 255 255 / 11%);
+  font-weight: 500;
+  box-shadow: none;
+}
+
+.date-buttons > button:hover {
+  background-color: rgb(255 255 255 / 17%);
+}
+
+.date-buttons > button:active {
+  background-color: rgb(255 255 255 / 24%);
+}
+
+.date-buttons > button.text-button {
+  padding: 0 12px;
+}
+
+.date-buttons > button:first-child {
+  border-radius: 999px 0 0 999px;
+}
+
+.date-buttons > button:last-child {
+  border-radius: 0 999px 999px 0;
+}
+
+.date-buttons > button:only-child {
+  border-radius: 999px;
+}
+
+.date-buttons:backdrop > button {
+  background-color: rgb(255 255 255 / 6%);
+}
+
+/* Month view. */
+calendar-view.month-view,
+calendar-view.month-view > box.month-header {
+  box-shadow: none;
+}
+
+calendar-view.month-view > box.month-header {
+  padding-bottom: 5px;
+}
+
+calendar-view box.header label {
+  font-size: 9.5pt;
+  font-weight: 500;
+  color: var(--quiet);
+  opacity: 1;
+}
+
+monthcell,
+monthcell.separator-top,
+monthcell.separator-top.separator-side {
+  box-shadow:
+    0 -1px var(--line),
+    var(--offset) 0 var(--line);
+}
+
+monthcell:not(.workday) {
+  --bg-color: rgb(255 255 255 / 5%);
+}
+
+monthcell .day-label,
+monthcell label.first-day {
+  min-width: 14px;
+  min-height: 22px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background-color: transparent;
+  color: @view_fg_color;
+  font-size: 10.5pt;
+  font-weight: 400;
+}
+
+monthcell:not(.workday) .day-label {
+  color: var(--quiet);
+}
+
+monthcell.other-month .day-label {
+  color: rgb(245 245 247 / 52%);
+}
+
+monthcell.today label.day-label,
+monthcell.today.other-month label.day-label {
+  background-color: var(--today);
+  color: white;
+  font-weight: 600;
+}
+
+monthcell:selected {
+  background-color: rgb(255 255 255 / 11%);
+}
+
+monthcell:hover:selected {
+  background-color: rgb(255 255 255 / 14%);
+}
+
+monthcell .overflow {
+  color: var(--quiet);
+  font-size: 9pt;
+}
+
+/* Events: a tinted plate with a bar of the calendar's colour. */
+event {
+  background-color: color-mix(in srgb, var(--event-bg-color) 30%, #0a0a0b);
+  color: color-mix(in srgb, var(--event-bg-color) 28%, white);
+  font-size: 9.5pt;
+  font-weight: 500;
+}
+
+event widget.edge {
+  min-width: 3px;
+  margin: 3px 0 3px 3px;
+  border-radius: 999px;
+}
+
+event widget.content {
+  margin: 2px 5px;
+}
+
+/* Events of the past. */
+event.dimmed {
+  opacity: 0.65;
+}
+
+event .dimmed {
+  font-size: 9pt;
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+/* Week view. */
+.week-header {
+  padding-bottom: 4px;
+}
+
+.weekday {
+  min-height: 28px;
+  font-size: 11pt;
+}
+
+.weekday > label,
+.weekday > label.accent {
+  color: var(--quiet);
+  opacity: 1;
+}
+
+.weekday > label.accent {
+  color: @view_fg_color;
+  font-weight: 600;
+}
+
+.weekday > label.day-number {
+  min-width: 14px;
+  min-height: 22px;
+  padding: 0 4px;
+}
+
+.weekday > label.day-number.accent {
+  background-color: var(--today);
+  border-radius: 999px;
+  color: white;
+}
+
+.week-main-content {
+  border-color: var(--line);
+}
+
+weekhourbar {
+  padding: 0 8px 0 12px;
+}
+
+weekhourbar > label {
+  padding: 0;
+  color: var(--quiet);
+  font-size: 9pt;
+  opacity: 1;
+}
+
+weekhourbar > label.now {
+  min-width: 30px;
+  min-height: 17px;
+  padding: 0 3px;
+  background-color: var(--today);
+  border-radius: 999px;
+  color: white;
+  font-weight: 600;
+}
+
+weekgrid > widget.now-strip {
+  min-height: 2px;
+  margin: 0;
+  background-color: var(--today);
+  color: var(--today);
+}
+
+weekgrid event widget.content {
+  margin: 3px 6px;
+}
+
+/* The sidebar: calendars above, the small month below. */
+.sidebar-pane .calendar-color-image {
+  -gtk-icon-size: 14px;
+}
+
+.sidebar-pane list.navigation-sidebar label.heading {
+  font-size: 8.5pt;
+  font-weight: 600;
+  color: var(--quiet);
+}
+
+.sidebar-pane list.navigation-sidebar > row {
+  min-height: 30px;
+  border-radius: 8px;
+}
+
+datechooser {
+  padding: 8px 10px 12px;
+}
+
+datechooser navigator label {
+  font-size: 10pt;
+  font-weight: 600;
+}
+
+datechooser .weekday {
+  min-height: 0;
+  font-size: 8.5pt;
+  font-weight: 500;
+  color: var(--quiet);
+}
+
+datechooser .weeknum {
+  background: none;
+  font-weight: 400;
+}
+
+datechooser .current-week {
+  background: none;
+}
+
+datechooser button.day {
+  min-width: 20px;
+  min-height: 20px;
+  margin: 0;
+  padding: 3px;
+  border-radius: 999px;
+  font-size: 9.5pt;
+}
+
+datechooser button.day:selected {
+  background-color: rgb(255 255 255 / 18%);
+  color: @view_fg_color;
+  font-weight: 600;
+}
+
+datechooser button.day:selected dot {
+  background-color: @view_fg_color;
+}
+
+datechooser button.day.today,
+datechooser button.day.today:selected {
+  background-color: var(--today);
+  color: white;
+  font-weight: 600;
+}
+
+datechooser button.day.today dot,
+datechooser button.day.today:selected dot {
+  background-color: white;
+}

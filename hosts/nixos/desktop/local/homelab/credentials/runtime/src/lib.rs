@@ -82,28 +82,18 @@ impl Args {
                 "help",
             ],
             "miniflux-to-bitwarden" => &[
-                "plan",
-                "bootstrap-plan",
-                "identity",
-                "authorizer-key",
-                "administrator-host",
                 "credential-via-host",
                 "seal-only",
-                "repo-root",
+                "secrets-dir",
                 "prompt",
                 "help",
             ],
             "identity-to-bitwarden" => &[
-                "plan",
-                "bootstrap-plan",
                 "session-file",
-                "identity",
-                "authorizer-key",
-                "administrator-host",
                 "identity-url",
                 "wardrobe-url",
                 "realm",
-                "repo-root",
+                "secrets-dir",
                 "help",
             ],
             _ => &[],
@@ -136,17 +126,7 @@ impl Args {
         }
         if !r.has("help") {
             let required: &[&str] = match command {
-                "miniflux-to-bitwarden" => &["plan", "identity"],
-                "identity-to-bitwarden" => &[
-                    "plan",
-                    "bootstrap-plan",
-                    "session-file",
-                    "identity",
-                    "authorizer-key",
-                    "administrator-host",
-                    "identity-url",
-                    "wardrobe-url",
-                ],
+                "identity-to-bitwarden" => &["session-file", "identity-url", "wardrobe-url"],
                 _ => &[],
             };
             for k in required {
@@ -171,13 +151,6 @@ impl Args {
         } else {
             Ok(self.get(k, ""))
         }
-    }
-    fn repo(&self) -> Result<PathBuf> {
-        Ok(if self.has("repo-root") {
-            PathBuf::from(self.get("repo-root", ""))
-        } else {
-            std::env::current_dir()?
-        })
     }
 }
 async fn prompt(label: &str, hidden: bool) -> Result<String> {
@@ -252,11 +225,6 @@ impl Drop for Echo {
     }
 }
 async fn dispatch(name: &str) -> Result<()> {
-    if name.ends_with("worker") {
-        let mut raw = String::new();
-        tokio::io::AsyncReadExt::read_to_string(&mut tokio::io::stdin(), &mut raw).await?;
-        return sealed::worker(name, serde_json::from_str(&raw)?).await;
-    }
     let args = match Args::parse(name) {
         Ok(args) => args,
         Err(_) => {
@@ -266,7 +234,7 @@ async fn dispatch(name: &str) -> Result<()> {
     };
     if args.has("help") {
         println!(
-            "{name}: native credential maintenance; options: --plan --bootstrap-plan --identity --authorizer-key --administrator-host --repo-root (setup); --credential-via-host --only --dry-run --apply --receipt (import); --session-file --identity-url --wardrobe-url --realm (identity); --prompt --seal-only (Miniflux)"
+            "{name}: native credential maintenance; options: --secrets-dir (setup); --credential-via-host --only --dry-run --apply --receipt (import); --session-file --identity-url --wardrobe-url --realm (identity); --prompt --seal-only (Miniflux)"
         );
         return Ok(());
     }

@@ -22,7 +22,7 @@ in
     # NixOS implements this as `nohibernate` and the one-way
     # kernel.kexec_load_disabled sysctl. It preserves ordinary reboot and boot
     # generation rollback while preventing in-place replacement of the kernel.
-    security.protectKernelImage = true;
+    security.protectKernelImage = lib.mkDefault true;
 
     boot.kernelParams = [
       # The current upstream x86_64 kernel defaults this to enabled, but make
@@ -41,7 +41,9 @@ in
       "debugfs=off"
     ];
 
-    boot.kernel.sysctl = {
+    # Priority 900 wins over the nixpkgs mkDefault values while still letting a
+    # host relax a single setting with a plain assignment.
+    boot.kernel.sysctl = lib.mapAttrs (_: lib.mkOverride 900) {
       # Keep privileged kernel information and diagnostics out of ordinary
       # user sessions. Administrators retain deliberate access through root.
       "kernel.kptr_restrict" = 2;
@@ -68,30 +70,18 @@ in
       "fs.protected_symlinks" = 1;
       "fs.protected_hardlinks" = 1;
 
-      # Keep the strongest practical ASLR values for 64-bit desktop programs.
+      # NixOS already sets vm.mmap_rnd_bits to the kernel's architecture
+      # specific maximum, so only the remaining ASLR values are set here.
       "kernel.randomize_va_space" = 2;
-      "vm.mmap_rnd_bits" = 32;
       "vm.mmap_min_addr" = 65536;
     };
 
     assertions = [
       {
-        assertion = config.security.protectKernelImage;
-        message = "security.kernelBaseline requires security.protectKernelImage so hibernation and in-place kexec replacement remain disabled.";
-      }
-      {
         assertion = lib.all (
           parameter: !lib.elem parameter config.boot.kernelParams
         ) unsafeMitigationParameters;
         message = "security.kernelBaseline rejects kernel parameters that disable CPU vulnerability mitigations. Keep the kernel defaults, or disable this baseline only for a deliberately isolated benchmark system.";
-      }
-      {
-        assertion = lib.elem "debugfs=off" config.boot.kernelParams;
-        message = "security.kernelBaseline requires debugfs=off.";
-      }
-      {
-        assertion = config.boot.kernel.sysctl."kernel.unprivileged_bpf_disabled" == 1;
-        message = "security.kernelBaseline requires kernel.unprivileged_bpf_disabled = 1; changing it requires a reboot because this value is one-way.";
       }
     ];
 

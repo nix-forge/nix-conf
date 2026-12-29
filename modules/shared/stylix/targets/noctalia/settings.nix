@@ -1,16 +1,22 @@
 {
   render =
     {
+      lib,
       font,
       fontSizes,
       paletteName,
-      pureBlackDark,
     }:
     let
-      # Stylix sizes are points; Noctalia's body text is 14 logical pixels.
-      # Output DPI scaling is handled by Noctalia, separately from these ratios.
-      desktopScale = (fontSizes.desktop * 4.0 / 3.0) / 14.0;
+      desktopTextSize = fontSizes.desktop * 4.0 / 3.0;
+      noctaliaBodyTextSize = 14.0;
+      desktopScale = desktopTextSize / noctaliaBodyTextSize;
       popupScale = fontSizes.popups * 1.0 / fontSizes.desktop;
+
+      # AppKit on macOS 27 uses a 30 pt bar with 13 pt text on a display without a
+      # notch. Keep those proportions as desktop text changes. Wayland scales the output.
+      referenceMenuTextSize = 13.0;
+      referenceMenuHeight = 30.0;
+      menuScale = desktopTextSize / referenceMenuTextSize;
     in
     {
       accessibility.ui_scale = desktopScale;
@@ -18,8 +24,7 @@
         mode = "dark";
         source = "custom";
         custom_palette = paletteName;
-        pure_black_dark = pureBlackDark;
-
+        pure_black_dark = false;
       };
 
       shell = {
@@ -28,62 +33,49 @@
         input_borders = true;
         popup_borders = true;
         card_borders = false;
-        popup_shadows = true;
+        popup_shadows = false;
+        # Use each surface's own logical radius at the default scale.
         corner_radius_scale = 1.0;
-        shadow = {
-          direction = "down";
-          alpha = 0.35;
-        };
-
         panel = {
-          transparency_mode = "solid";
-          borders = true;
-          shadow = true;
+          transparency_mode = "glass";
+          borders = lib.mkDefault true;
+          border_color = "#ffffff30";
+          border_width = 1.0;
+          shadow = false;
           list_item_background = false;
         };
       };
       bar.default = {
-        # Keep status glyphs and workspace artwork in 16px logical boxes.
-        scale = 1.0;
-        font_scale = desktopScale;
+        scale = menuScale;
+        font_scale = referenceMenuTextSize / noctaliaBodyTextSize;
         font_family = font;
-        thickness = 34;
-        background_opacity = 1.0;
+        thickness = builtins.floor (referenceMenuHeight * menuScale + 0.5);
+        background_opacity = lib.mkDefault 0.76;
         border_width = 0.0;
         shadow = false;
         radius = 0;
         margin_ends = 0;
         margin_edge = 0;
-        padding = 16;
-        widget_spacing = 8;
-        hover_highlight = true;
+        padding = 20;
+        widget_spacing = 18;
+        # macOS highlights the open menu's item, not the hovered one.
+        hover_highlight = false;
         font_weight = 500;
         capsule = false;
-        # Hover backgrounds use the same small rounded rectangle as workspaces.
-        capsule_radius = 6;
+        capsule_padding = 10;
+        capsule_thickness = 0.8;
       };
-      # Stable opaque surfaces keep popup contrast independent of the wallpaper.
       notification = {
         scale = popupScale;
-        background_opacity = 1.0;
+        background_opacity = lib.mkDefault 0.94;
         border = true;
       };
       osd = {
         scale = popupScale;
-        background_opacity = 1.0;
+        background_opacity = lib.mkDefault 0.94;
         border = true;
       };
       widget = {
-        taskbar = {
-          icon_scale = 1.0;
-          active_opacity = 1.0;
-          inactive_opacity = 1.0;
-          # Keep labels neutral; the widget foreground supplies group fills.
-          focused_color = "on_surface";
-          occupied_color = "on_surface_variant";
-          color = "on_surface";
-          capsule_radius = 6;
-        };
         tray = {
           icon_color = "on_surface";
           match_adjacent_spacing = true;

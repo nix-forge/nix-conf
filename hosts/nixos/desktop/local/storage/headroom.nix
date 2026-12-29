@@ -8,8 +8,7 @@
 let
   checkedShellText = myLib.writers.checkedShellText { inherit pkgs; };
   writeShellApplication = myLib.writers.writeShellApplication { inherit pkgs; };
-  storageRuntime =
-    (import ../../../../../flake/runtime-packages.nix { inherit pkgs; }).desktopStorageRuntime;
+  storageRuntime = pkgs.workstation-runtime.desktopStorageRuntime;
   cfg = config.hardware.storage.encryptedRoot;
   inherit (cfg) capacity;
   inherit (import ./.storage-roles.nix)
@@ -24,10 +23,16 @@ let
     vmImagesMount
     workMount
     ;
-  workspaceBackupPath = "${config.home-manager.users.ianmh.xdg.stateHome}/workspace-services/backups";
+  workspaceBackupPath = "${
+    config.home-manager.users.${config.system.primaryUser}.xdg.stateHome
+  }/workspace-services/backups";
   workspaceBackupStorage = "${dataMount}/workspace-backups";
-  workspaceUser = config.users.users.ianmh;
+  workspaceUser = config.users.users.${config.system.primaryUser};
   gib = value: value * 1024 * 1024 * 1024;
+  # A collection stopped by its unit leaves no receipt and starts again from
+  # the store scan at the next sample. Deleting about 110 GiB after a scan fits
+  # in this limit; a larger request continues at the next sample.
+  collectDeadlineMinutes = 90;
   bytes =
     default: description:
     lib.mkOption {
@@ -81,9 +86,14 @@ let
         keepDays = 14;
       };
       nixStore = lib.getExe' config.nix.package "nix-store";
+      # A collection that frees less than the drop margin is retried after
+      # this wait, doubled for each further fruitless attempt up to the ceiling.
       retrySeconds = 4 * 60 * 60;
+      retryMaxSeconds = 24 * 60 * 60;
       retryDropBytes = gib 10;
-      collectorStaleSeconds = 2 * 60 * 60;
+      collectDeadlineSeconds = collectDeadlineMinutes * 60;
+      # The longest collection plus one sample must not look stale.
+      collectorStaleSeconds = (collectDeadlineMinutes + 30) * 60;
       cacheBudgets = [
         {
           path = resticCacheRoot;
@@ -123,7 +133,13 @@ let
     name = "desktop-task-cache";
     runtimeInputs = [ pkgs.util-linux ];
     text = ''
-      if [[ $# != 1 ]]; then echo 'Usage: desktop-task-cache UNIQUE_TASK_OWNER' >&2; exit 2; fi
+      if [[ $# -lt 1 || $# -gt 2 ]]; then
+        echo 'Usage: desktop-task-cache UNIQUE_TASK_OWNER [PEAK_MIB]' >&2
+        exit 2
+      fi
+      peak=${toString (capacity.defaultAdditionalGiB * 1024)}
+      if [[ $# == 2 ]]; then peak=$2; fi
+      ${lib.getExe command} admit --disk-mib "${scratchRoot}=$peak" >/dev/null
       exec ${lib.getExe taskRetirement} --create-cache --owner "$1"
     '';
   };
@@ -137,6 +153,7 @@ in
     collectTargetGiB = bytes 250 "Target available space after Nix reclamation.";
     warningGiB = bytes 150 "Available system space below which to warn and reject ordinary new work.";
     warningRecoveryGiB = bytes 175 "Available system space required to clear a capacity warning.";
+    homeSnapshotMinFreeGiB = bytes 175 "System SSD headroom required for automatic home snapshots.";
     criticalGiB = bytes 75 "Available system space below which capacity is critical.";
     criticalRecoveryGiB = bytes 100 "Available system space required to leave the critical state.";
     defaultAdditionalGiB = bytes 32 "Conservative additional peak disk estimate for undeclared ordinary jobs.";
@@ -201,6 +218,10 @@ in
           && capacity.criticalRecoveryGiB > capacity.criticalGiB;
         message = "Storage collection, admission and alert watermarks must leave ordered recovery margins.";
       }
+      {
+        assertion = capacity.homeSnapshotMinFreeGiB >= capacity.warningRecoveryGiB;
+        message = "Automatic home snapshots require the storage warning recovery margin.";
+      }
     ];
     nix.settings = {
       # The scheduled collector owns proactive reclamation and its cooldown.
@@ -222,14 +243,24 @@ in
       installer
     ];
     environment.etc."desktop-storage/capacity.json".source = policy;
+    hardware.storage.encryptedRoot.health.probes = {
+      # A generation built for the next boot defers retirement without failing
+      # the unit, so a deferral that lasts is reported through the receipt's age.
+      generation-retention = {
+        receipt = "/var/lib/desktop-storage/generation-retirement.json";
+        maxAgeSeconds = 8 * 24 * 60 * 60;
+      };
+    };
+    # Keep persistent logs bounded on the same filesystem as application state.
+    services.journald.settings.Journal = {
+      SystemMaxUse = "2G";
+      SystemKeepFree = "${toString capacity.criticalGiB}G";
+    };
     system = {
       activationScripts.desktopStoragePreviewCleanup = {
         deps = [ "etc" ];
         text = ''
-          ${lib.getExe'
-            (import ../../../../../flake/runtime-packages.nix { inherit pkgs; }).desktopStorageRuntime
-            "desktop-storage-retire-preview"
-          }
+          ${lib.getExe' storageRuntime "desktop-storage-retire-preview"}
         '';
       };
       build = {
@@ -237,6 +268,37 @@ in
         desktopInstallerPreparation = installer;
         desktopStorageRetention = retention;
         desktopStorageCapacityPolicy = policy;
+        desktopStorageFollowup = pkgs.linkFarm "desktop-storage-followup" (
+          [
+            {
+              name = "task-cache";
+              path = taskCache;
+            }
+          ]
+          ++
+            map
+              (name: {
+                inherit name;
+                path = "${config.systemd.units.${name}.unit}/${name}";
+              })
+              [
+                "desktop-snapshot-home-timeline.service"
+                "desktop-tasks.service"
+                "desktop-tasks.timer"
+                "desktop-storage-health.service"
+                "restic-backups-desktop-homelab-databases.service"
+              ]
+        );
+        desktopStorageSettings = pkgs.linkFarm "desktop-storage-settings" [
+          {
+            name = "cargo-config.toml";
+            path = config.home-manager.users.${workspaceUser.name}.home.file.".cargo/config.toml".source;
+          }
+          {
+            name = "journal.conf";
+            path = config.environment.etc."systemd/journald.conf".source;
+          }
+        ];
         desktopStorageCommands = pkgs.symlinkJoin {
           name = "desktop-storage-tools";
           paths = [
@@ -305,7 +367,7 @@ in
             }
             {
               name = "user-nix.conf";
-              path = config.home-manager.users.ianmh.xdg.configFile."nix/nix.conf".source;
+              path = config.home-manager.users.${config.system.primaryUser}.xdg.configFile."nix/nix.conf".source;
             }
             {
               name = "install-root-credentials.sh";
@@ -420,7 +482,8 @@ in
           serviceConfig = {
             Type = "oneshot";
             ExecStart = "${lib.getExe command} collect";
-            TimeoutStartSec = "30min";
+            # The command ends its own collection first and records the result.
+            TimeoutStartSec = "${toString (collectDeadlineMinutes + 10)}min";
             TimeoutStopSec = "5min";
             KillMode = "control-group";
             UMask = "0077";
@@ -444,7 +507,8 @@ in
           serviceConfig = {
             Type = "oneshot";
             ExecStart = "${lib.getExe retention} retire";
-            TimeoutStartSec = "30min";
+            # Waits for the bulk lock, which a collection may hold until its deadline.
+            TimeoutStartSec = "${toString (collectDeadlineMinutes + 30)}min";
             UMask = "0077";
             Nice = 15;
             MemoryMax = "512M";
@@ -452,14 +516,19 @@ in
         };
       };
       timers = {
+        # A run that finds a generation pending for the next boot is deferred,
+        # and nothing signals when the host settles, so the next run follows
+        # within a day.
         desktop-generation-retention = {
           wantedBy = [ "timers.target" ];
           timerConfig = {
-            OnCalendar = "weekly";
+            OnCalendar = "daily";
             Persistent = true;
             RandomizedDelaySec = "30m";
           };
         };
+        # Free space has no threshold notification, so the collector samples it. A
+        # sample that finds headroom or an unexpired back-off does no store work.
         desktop-storage-collect = {
           wantedBy = [ "timers.target" ];
           timerConfig = {

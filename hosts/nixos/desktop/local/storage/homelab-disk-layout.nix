@@ -64,7 +64,9 @@ _: {
                       "nofail"
                       "noauto"
                       "x-systemd.automount"
-                      "x-systemd.device-timeout=10s"
+                      # Allow for key derivation. Crypttab limits the wait
+                      # for an absent drive.
+                      "x-systemd.device-timeout=90s"
                     ];
                   };
                   "@homelab/media" = { };

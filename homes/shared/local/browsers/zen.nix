@@ -1,7 +1,7 @@
-{ config, ... }:
+{ config, lib, ... }:
 let
-  network = builtins.fromJSON (builtins.readFile ../../../../hosts/shared/local/network.json);
-  domain = network.homelabDomain;
+  workspaces = builtins.fromJSON (builtins.readFile ../keyboard/workspaces.json);
+  domain = config.site.network.homelabDomain;
   domainPattern = builtins.replaceStrings [ "." ] [ "\\." ] domain;
   siteUrl = name: "https://${name}.${domain}/";
   siteRoute = name: "^https?://${name}\\.${domainPattern}(?:/|$)";
@@ -133,18 +133,35 @@ in
         id = "zen-copy-url";
         key = "c";
         modifiers = {
-          control = true;
-          alt = true;
+          meta = true;
+          shift = true;
         };
       }
       {
         id = "zen-compact-mode-toggle";
         key = "m";
         modifiers = {
+          meta = true;
+          shift = true;
+        };
+      }
+      # Compact Mode no longer uses the native Save Page shortcut.
+      {
+        id = "key_savePage";
+        key = "s";
+        modifiers.accel = true;
+      }
+    ]
+    # The window manager owns Alt+number. Use Control+Alt for Zen's workspaces.
+    ++ lib.optionals (config.keyboard.macosShortcuts.enable or false) (
+      map (n: {
+        id = "zen-workspace-switch-${toString n}";
+        key = if n == 10 then "0" else toString n;
+        modifiers = {
           control = true;
           alt = true;
         };
-      }
-    ];
+      }) (lib.range 1 workspaces.numberedCount)
+    );
   };
 }

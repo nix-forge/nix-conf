@@ -5,8 +5,7 @@
   ...
 }:
 let
-  retirePreview =
-    (import ../../../../../flake/runtime-packages.nix { inherit pkgs; }).trustRetirement;
+  retirePreview = pkgs.workstation-runtime.trustRetirement;
 
 in
 {

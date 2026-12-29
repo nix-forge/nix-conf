@@ -34,6 +34,24 @@ regexes = [
 ]
 
 [[allowlists]]
+description = "nix-seal's recovery key is encrypted with a random 256-bit code kept outside the repository."
+targetRules = ["private-key"]
+condition = "AND"
+regexTarget = "match"
+paths = ['''^secrets/[^/]+/keys/recovery\.key\.pem$''']
+regexes = ['''^-----BEGIN ENCRYPTED [P]RIVATE KEY-----''']
+
+[[allowlists]]
+description = "Override fingerprints for Sentry build files are public SHA-256 content hashes."
+targetRules = ["sentry-access-token"]
+condition = "AND"
+regexTarget = "line"
+paths = ['''^overlays/temporary/determinate-darwin-tests\.nix$''']
+regexes = [
+  '''^\s*"[A-Za-z0-9/._-]*sentry[A-Za-z0-9/._-]*" = "[0-9a-f]{64}";\s*$''',
+]
+
+[[allowlists]]
 description = "The historical secret helper's allow_derived flag is a boolean argument."
 targetRules = ["generic-api-key"]
 condition = "AND"

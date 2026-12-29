@@ -1,30 +1,43 @@
-{ config, ... }:
+{
+  config,
+  myLib,
+  pkgs,
+  ...
+}:
 let
-  runtimeFiles = (config.nixSeal.secrets or { }) // (config.nixSeal.templates or { });
-  includeCornell =
-    if builtins.hasAttr "cornell-net-id-ssh-config" runtimeFiles then
-      { Include = runtimeFiles."cornell-net-id-ssh-config".path; }
-    else
-      { };
+  inherit (config.home) homeDirectory;
   gitIdentity = {
     User = "git";
     IdentitiesOnly = true;
-    IdentityFile = [ "${config.home.homeDirectory}/.ssh/id_ed25519" ];
+    IdentityFile = [ "${homeDirectory}/.ssh/id_ed25519" ];
   };
+  macbookSshProxy = import ../../../hosts/shared/local/macbook-ssh-proxy.nix { inherit pkgs myLib; };
 in
 {
+  imports = [ ../../shared/local/ssh.nix ];
+
   # The desktop uses its GNOME Keyring-backed SSH agent. Agent integration is
   # personal, so it stays out of the shared client policy.
   programs.ssh.settings."*".AddKeysToAgent = "yes";
+  programs.ssh.keychainIdentities.github-ssh-key = {
+    path = "${homeDirectory}/.ssh/id_ed25519_github";
+    label = "GitHub SSH identity";
+    secretAttributes = {
+      application = "nix-conf";
+      credential = "github-ssh";
+    };
+  };
 
   programs.ssh.settings = {
     "macbook macbook-pro-m4" = {
-      HostName = "Ian-MBP.local";
+      HostName = config.site.network.macbook.mdnsName;
       HostKeyAlias = "macbook";
-      User = "ianmh";
+      ProxyCommand = "${macbookSshProxy} %p";
+      ProxyUseFdpass = "yes";
+      User = config.home.username;
       IdentitiesOnly = true;
-      IdentityFile = [ "${config.home.homeDirectory}/.ssh/id_ed25519" ];
       StrictHostKeyChecking = "yes";
+      KexAlgorithms = config.site.network.sshKeyExchange;
       PasswordAuthentication = false;
       KbdInteractiveAuthentication = false;
       # Codex's verbose SSH probes wait for pipe closure. A persistent master
@@ -32,45 +45,16 @@ in
       ControlMaster = "no";
       ControlPath = "none";
     };
-
-    # Servers
-    "ugclinux" = {
-      HostName = "ugclinux.cs.cornell.edu";
-
-      SetEnv = {
-        TERM = "xterm-256color";
-      };
-    }
-    // includeCornell;
-
-    # NERSC
-    # https://docs.nersc.gov/connect/vscode/
-    "dtn*.nersc.gov perlmutter*.nersc.gov *.nersc.gov" = {
-      IdentitiesOnly = true;
-      IdentityFile = [ "${config.home.homeDirectory}/.ssh/id_ed25519" ];
-      LogLevel = "QUIET";
-      SetEnv = {
-        TERM = "xterm-256color";
-      };
-    }
-    // includeCornell;
-    "nid??????" = {
-      HostName = "%h";
-      IdentitiesOnly = true;
-      IdentityFile = [ "${config.home.homeDirectory}/.ssh/id_ed25519" ];
-      LogLevel = "QUIET";
-      # Compute-node names are dynamic, but TOFU still prevents a silently
-      # changed host key from being accepted after the first connection.
-      StrictHostKeyChecking = "accept-new";
-      ProxyJump = "perlmutter.nersc.gov";
-      SetEnv = {
-        TERM = "xterm-256color";
-      };
-    }
-    // includeCornell;
+    "Match originalhost macbook,macbook-pro-m4 user root" = {
+      IdentityFile = [ "${homeDirectory}/.ssh/id_ed25519_macbook_deploy" ];
+      AddKeysToAgent = "no";
+    };
+    "Match originalhost macbook,macbook-pro-m4 user !root,*" = {
+      IdentityFile = [ "${homeDirectory}/.ssh/id_ed25519" ];
+    };
 
     # Git
-    "github.com gist.github.com ssh.github.com" = gitIdentity;
+    "github.com gist.github.com ssh.github.com".User = "git";
 
     "github.coecis.cornell.edu" = gitIdentity // {
       HostName = "github.coecis.cornell.edu";

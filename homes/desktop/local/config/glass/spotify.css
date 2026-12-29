@@ -1,0 +1,87 @@
+/*
+ * Glass for Spotify's own floating surfaces, after the CarbonNeon theme.
+ * Page content, the player bar, dialogs and tooltips stay opaque.
+ */
+:root {
+  --glass-fill: rgb(43 43 45 / 0.83);
+  --glass-blur: blur(14px) saturate(1.7);
+  --glass-edge:
+    inset 0 1px 0 rgb(255 255 255 / 0.25),
+    inset 0 -1px 0 rgb(255 255 255 / 0.25),
+    inset 1px 0 0 rgb(255 255 255 / 0.1), inset -1px 0 0 rgb(255 255 255 / 0.1),
+    0 4px 16px rgb(0 0 0 / 0.26);
+}
+
+/*
+ * Spotify mounts a submenu inside its parent's scrolling list. A backdrop
+ * filter on the list would clip the submenu, so the popper around it draws the
+ * glass instead.
+ */
+[data-tippy-root]:has(
+    > .main-contextMenu-menu,
+    > * > .main-contextMenu-menu
+  )::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 13px;
+  background: var(--glass-fill);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge);
+  pointer-events: none;
+}
+
+[data-tippy-root] .main-contextMenu-menu {
+  background: transparent !important;
+  border-radius: 13px !important;
+  box-shadow: none !important;
+}
+
+[data-tippy-root] .main-contextMenu-menuItemButton {
+  border-radius: 9px;
+}
+
+/* The search box fades its wrapper, so the filter belongs on the inner panel. */
+.main-globalNav-searchContainer [role="listbox"] > * {
+  background: var(--glass-fill) !important;
+  backdrop-filter: var(--glass-blur);
+  border-radius: 13px !important;
+  box-shadow: var(--glass-edge) !important;
+}
+
+/* Onboarding tips carry a colour set of their own and keep it. */
+.tippy-box[data-theme~="activation"]:not([class*="-set"]) {
+  background: var(--glass-fill) !important;
+  backdrop-filter: var(--glass-blur);
+  border-radius: 13px !important;
+  box-shadow: var(--glass-edge) !important;
+}
+
+.tippy-box[data-theme~="activation"]:not([class*="-set"]) > .tippy-arrow {
+  display: none;
+}
+
+/* Secondary text needs a lighter grey to stay readable over a white cover. */
+[data-tippy-root] .main-contextMenu-menu,
+.main-globalNav-searchContainer [role="listbox"] > *,
+.tippy-box[data-theme~="activation"]:not([class*="-set"]) {
+  --spice-subtext: #d2d2d7;
+  --text-subdued: #d2d2d7;
+  --essential-subdued: #d2d2d7;
+}
+
+/*
+ * The page scrolls under its top bar. Spotify sets the bar's artwork colour
+ * inline and fades the bar in with the scroll position; the fade still applies.
+ */
+.main-topBar-background {
+  background: rgb(13 13 15 / 0.77) !important;
+  backdrop-filter: blur(8px) saturate(1.7);
+  box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.07);
+}
+
+.main-topBar-background::after,
+.main-topBar-overlay {
+  background: transparent !important;
+}

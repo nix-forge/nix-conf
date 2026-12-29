@@ -20,7 +20,6 @@ let
   );
   checkedShellText = myLib.writers.checkedShellText { inherit pkgs; };
   lanHttps = config.homelab.operations.lanHttps;
-  inherit (import ../../../../shared/local/network-topology.nix) raspberryPi;
 in
 {
   networking.dnsBlocker = {
@@ -41,17 +40,15 @@ in
     # Add a domain here only after confirming it is a false positive. The
     # short block TTL makes a correction take effect promptly.
     allowlist = [ ];
-    # Permit private answers for the desktop and independently hosted Pi sites.
-    # No other public name may rebind to the LAN.
+    # ACME publishes a new TXT record after its first lookup.
+    negativeCacheTime = "30s";
+    # Namespace DNS is carried inside WireGuard and has its own firewall.
+    blockPlaintextEgress = true;
+    # Permit private answers for the desktop's declared sites.
     rebindingAllowlist = lib.optionals lanHttps.enable (
       lib.mapAttrsToList (name: _: "${name}.${lanHttps.domain}") lanHttps.sites
-      ++ map (name: "${name}.${lanHttps.domain}") raspberryPi.httpsSites
     );
   };
-
-  # ACME publishes a new TXT record after its first lookup. Keep missing-name
-  # answers short-lived so Blocky can see that record during propagation.
-  services.blocky.settings.caching.cacheTimeNegative = lib.mkForce "30s";
 
   # Retire only the owned scoped DNS repair when the declarative unit takes over.
   system.activationScripts.desktopDnssecPreviewCleanup.text = checkedShellText {
@@ -62,25 +59,4 @@ in
         /nix/var/nix/gcroots/desktop-dnssec-preview
     '';
   };
-
-  # Enforce the encrypted resolver path for all host processes. Namespace DNS
-  # is carried inside WireGuard and has its own firewall; loopback remains
-  # available for resolved and Blocky.
-  networking.nftables.tables.desktop-dns-privacy = lib.mkIf config.networking.dnsBlocker.enable {
-    family = "inet";
-    content = ''
-      chain block-plaintext-dns {
-        type filter hook output priority filter; policy accept;
-        oifname != "lo" tcp dport 53 drop
-        oifname != "lo" udp dport 53 drop
-      }
-    '';
-  };
-
-  assertions = [
-    {
-      assertion = !config.networking.dnsBlocker.enable || config.networking.nftables.enable;
-      message = "Desktop DNS privacy requires nftables to block plaintext host egress.";
-    }
-  ];
 }

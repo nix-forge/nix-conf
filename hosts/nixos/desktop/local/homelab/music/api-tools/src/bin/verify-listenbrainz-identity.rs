@@ -46,7 +46,7 @@ async fn run() -> Result<()> {
         return Err("ListenBrainz token owner mismatch".into());
     }
     let fingerprint = format!(
-        "{}",
+        "{:x}",
         base16ct::HexDisplay(&Sha256::digest(format!("{username}\0{token}").as_bytes()))
     );
     let mut file = OpenOptions::new()

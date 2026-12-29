@@ -10,13 +10,13 @@ let
   settings = (pkgs.formats.ini { }).generate "soularr.ini" {
     Lidarr = {
       api_key = "@LIDARR_KEY@";
-      host_url = "http://127.0.0.1:${toString config.services.lidarr.settings.server.port}";
+      host_url = config.homelab.catalog.lidarr.endpoint.url;
       download_dir = downloadDir;
       disable_sync = false;
     };
     Slskd = {
       api_key = "@SLSKD_KEY@";
-      host_url = "http://${config.homelab.vpn.namespace.bindAddress}:${toString config.homelab.apps.slskd.webPort}";
+      host_url = config.homelab.catalog.slskd.endpoint.url;
       url_base = "/";
       download_dir = downloadDir;
       delete_searches = true;
@@ -57,8 +57,7 @@ let
       log_to_file = false;
     };
   };
-  prepare =
-    (import ../../../../../../flake/runtime-packages.nix { inherit pkgs; }).soularrRuntimeConfig;
+  prepare = pkgs.workstation-runtime.soularrRuntimeConfig;
 
 in
 {

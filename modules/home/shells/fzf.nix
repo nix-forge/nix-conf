@@ -12,13 +12,13 @@ in
   home.packages = [ pkgs.fd ];
 
   programs.fzf = {
-    enable = true;
+    enable = lib.mkDefault true;
 
     # fd skips .git so the file and directory widgets stay
     # responsive even from large repositories.
-    defaultCommand = "${fd} --type f ${fdOptions}";
-    fileWidget.command = "${fd} --type f ${fdOptions}";
-    changeDirWidget.command = "${fd} --type d ${fdOptions}";
+    defaultCommand = lib.mkDefault "${fd} --type f ${fdOptions}";
+    fileWidget.command = lib.mkDefault "${fd} --type f ${fdOptions}";
+    changeDirWidget.command = lib.mkDefault "${fd} --type d ${fdOptions}";
     historyWidget.command = lib.mkIf config.programs.atuin.enable (lib.mkDefault "");
     defaultOptions = [
       "--height=40%"

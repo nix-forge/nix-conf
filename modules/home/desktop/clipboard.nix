@@ -6,17 +6,10 @@
   ...
 }:
 let
-  macShortcuts = config.keyboard.macosShortcuts.enable or false;
-  desktopMod = if macShortcuts then "CTRL + ALT + SUPER" else "SUPER";
+  hypr = import ./.hypr.nix { inherit config lib; };
   writeBashTemplate = myLib.writers.writeBashTemplate { inherit pkgs; };
   cfg = config.desktop.clipboard;
   inherit (pkgs.stdenv.hostPlatform) isLinux;
-  hyprBind = key: command: {
-    _args = [
-      key
-      (lib.generators.mkLuaInline "hl.dsp.exec_cmd(${builtins.toJSON command})")
-    ];
-  };
   watcher = writeBashTemplate {
     name = "desktop-clipboard-history";
     text = ''
@@ -71,6 +64,7 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    warnings = hypr.luaWarnings "desktop.clipboard";
     assertions = [
       {
         assertion = isLinux;
@@ -120,17 +114,15 @@ in
         After = [ "graphical-session.target" ];
       };
       Service = {
-        ExecStart = "${
-          lib.getExe (import ../../../flake/runtime-packages.nix { inherit pkgs; }).clipboardObserver
-        } ${lib.getExe pkgs.cliphist}";
+        ExecStart = "${lib.getExe pkgs.workstation-runtime.clipboardObserver} ${lib.getExe pkgs.cliphist}";
         Restart = "on-failure";
         RestartSec = 2;
       };
       Install.WantedBy = [ "graphical-session.target" ];
     };
 
-    wayland.windowManager.hyprland.settings.bind =
-      lib.mkIf config.wayland.windowManager.hyprland.enable
-        (lib.mkAfter [ (hyprBind "${desktopMod} + V" (lib.getExe' choose "desktop-clipboard-choose")) ]);
+    wayland.windowManager.hyprland.settings.bind = lib.mkIf hypr.lua (
+      lib.mkAfter [ (hypr.exec "${hypr.appMod} + V" (lib.getExe' choose "desktop-clipboard-choose")) ]
+    );
   };
 }

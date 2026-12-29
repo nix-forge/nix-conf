@@ -1,35 +1,24 @@
-{
-  config,
-  lib,
-  pkgs,
-  ...
-}:
-{
+{ config, lib, ... }: {
   imports = [ ./session.nix ];
 
   programs.hyprland = {
     enable = true;
 
-    # Keep the compositor and portal on one upstream revision. Both link
-    # against the Hyprland flake's shared library inputs.
-    package = pkgs.hyprland;
-    portalPackage = pkgs.xdg-desktop-portal-hyprland;
-
     # Keep XWayland available for the remaining applications and games that
     # have not migrated to native Wayland. Native Wayland clients remain the
     # preferred path through the session environment, but compatibility should
     # not require per-host compositor overrides.
-    xwayland.enable = true;
+    xwayland.enable = lib.mkDefault true;
 
     # UWSM owns the systemd user-session lifecycle: it imports the Wayland
     # activation environment, reaches graphical-session.target at the right
     # time, starts XDG autostart entries, and tears the session down cleanly.
-    withUWSM = true;
+    withUWSM = lib.mkDefault true;
 
     # Modern Hyprland leaves this opt-in, but systemd user services still need
     # the active NixOS system profile in PATH for reliable desktop-entry and
     # xdg-open launches.
-    systemd.setPath.enable = true;
+    systemd.setPath.enable = lib.mkDefault true;
   };
 
   # ScreenCast and RemoteDesktop portals transport frames over PipeWire. Use
@@ -46,7 +35,7 @@
     # Only select the backend order here.  A Hyprland session needs its own
     # backend for capture and remote-desktop interfaces; GTK is the portable
     # fallback for interfaces Hyprland does not implement.
-    xdgOpenUsePortal = true;
+    xdgOpenUsePortal = lib.mkDefault true;
     config.hyprland.default = [
       "hyprland"
       "gtk"

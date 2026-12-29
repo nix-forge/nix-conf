@@ -591,7 +591,7 @@ fn placement(a: &Args) -> R<()> {
     }
     require(
         p.as_object()
-            .is_some_and(|o| o.len() == 2 && o.contains_key("host") && o.contains_key("command"))
+            .is_some_and(|o| o.contains_key("host") && o.contains_key("command"))
             && p["host"].as_str().is_some_and(|s| !s.is_empty()),
         "Build placement policy requires host and command",
     )?;

@@ -1,11 +1,11 @@
-_: {
-  # Nixpkgs installs its sandbox-preserving Wootility wrapper and grants
-  # Wooting HID access only to the active local session through uaccess.
-  hardware.wooting.enable = true;
-
-  # Pulsar's Linux Web Driver (Bibimbap) requires a uaccess ACL on the HID
-  # device. The product ID differs by wired/wireless/firmware mode, so scope
-  # the rule to Pulsar's USB vendor ID rather than granting generic hidraw
-  # access. `uaccess` grants access only to the active local session.
-  services.udev.extraRules = builtins.readFile ./70-pulsar.rules;
+{ pkgs, ... }: {
+  # Let the active local session configure the Pulsar X2 V2 Mini, by cable
+  # (f507) or through its receiver (f508). Other brands share the vendor ID, so
+  # match the products too. Run before 73-seat-late.rules so logind applies the
+  # ACL; `services.udev.extraRules` would run too late.
+  services.udev.packages = [
+    (pkgs.writeTextDir "lib/udev/rules.d/70-pulsar.rules" ''
+      SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3554", ATTRS{idProduct}=="f507|f508", TAG+="uaccess"
+    '')
+  ];
 }

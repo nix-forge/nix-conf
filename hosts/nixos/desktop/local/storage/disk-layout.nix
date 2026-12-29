@@ -28,7 +28,9 @@ _: {
         "nodev"
         "nosuid"
         "nofail"
-        "x-systemd.device-timeout=10s"
+        # This covers key derivation, which competes with the rest of startup.
+        # An absent drive still fails after the shorter limit in crypttab.
+        "x-systemd.device-timeout=90s"
       ];
       subvolume = mountpoint: {
         inherit mountpoint;

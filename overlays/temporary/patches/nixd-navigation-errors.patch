@@ -1,0 +1,46 @@
+diff --git a/lib/Controller/DocumentHighlight.cpp b/lib/Controller/DocumentHighlight.cpp
+--- a/lib/Controller/DocumentHighlight.cpp
++++ b/lib/Controller/DocumentHighlight.cpp
+@@ -69,6 +69,8 @@ void Controller::onDocumentHighlight(
+         const auto &PM = *TU->parentMap();
+         const auto &VLA = *TU->variableLookup();
+         return highlight(Desc, PM, VLA, URI, TU->src());
++      } catch (const CannotFindVarException &) {
++        return CheckTy{};
+       } catch (std::exception &E) {
+         elog("textDocument/documentHighlight failed: {0}", E.what());
+         return CheckTy{};
+diff --git a/lib/Controller/PathResolve.h b/lib/Controller/PathResolve.h
+--- a/lib/Controller/PathResolve.h
++++ b/lib/Controller/PathResolve.h
+@@ -11,6 +11,7 @@
+ #include <filesystem>
+ #include <optional>
+ #include <string>
++#include <system_error>
+ 
+ namespace nixd {
+ 
+@@ -75,14 +76,18 @@ inline std::optional<std::string> resolveExprPath(const std::string &BasePath,
+       return std::nullopt;
+     }
+ 
+-    // If it's a directory, append default.nix (Nix import convention)
++    // Navigation needs a file. A directory literal can be valid without
++    // being importable, for example when used as a source tree.
+     if (fs::is_directory(Status)) {
+       ResolvedPath = ResolvedPath / "default.nix";
+-      if (!fs::exists(ResolvedPath, EC) || EC) {
+-        lspserver::elog("path-resolve: default.nix not found in directory: {0}",
+-                        ResolvedPath.string());
++      const auto DefaultStatus = fs::status(ResolvedPath, EC);
++      if (EC && EC != std::errc::no_such_file_or_directory) {
++        lspserver::elog("path-resolve: cannot inspect {0}: {1}",
++                        ResolvedPath.string(), EC.message());
+         return std::nullopt;
+       }
++      if (!fs::is_regular_file(DefaultStatus))
++        return std::nullopt;
+     }
+ 
+     lspserver::vlog("path-resolve: resolved to {0}", ResolvedPath.string());

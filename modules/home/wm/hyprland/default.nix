@@ -1,6 +1,5 @@
 {
   config,
-  myLib,
   pkgs,
   lib,
   osConfig ? null,
@@ -96,6 +95,16 @@ let
   derivedCursorSize = clamp cursorCfg.minimumSize cursorCfg.maximumSize (
     builtins.floor (cursorCfg.logicalSize * scaleForCursor + 0.5)
   );
+  cursorSizing = cfg.enable && cursorCfg.enable;
+  uwsm = config.wayland.windowManager.hyprland.uwsm;
+  uwsmEnvironmentType = lib.types.attrsOf (lib.types.nullOr lib.types.str);
+  renderEnvironment =
+    environment:
+    lib.concatStrings (
+      lib.mapAttrsToList (name: value: "export ${lib.toShellVar name value}\n") (
+        lib.filterAttrs (_: value: value != null) environment
+      )
+    );
   monitorRules = lib.mapAttrsToList (output: display: {
     inherit output;
     inherit (display) mode position;
@@ -103,7 +112,30 @@ let
   }) cfg.displays;
 in
 {
-  imports = [ (import ./xdg.nix { inherit nixosHyprland pkgs; }) ];
+  imports = [ (import ./.xdg.nix { inherit nixosHyprland; }) ];
+
+  options.wayland.windowManager.hyprland.uwsm = {
+    environment = lib.mkOption {
+      type = uwsmEnvironmentType;
+      default = { };
+      example = {
+        GBM_BACKEND = "nvidia-drm";
+      };
+      description = ''
+        Variables UWSM exports to the whole graphical session, written to
+        `uwsm/env`. Set a module-provided default to null to omit it.
+      '';
+    };
+
+    compositorEnvironment = lib.mkOption {
+      type = uwsmEnvironmentType;
+      default = { };
+      example = {
+        AQ_DRM_DEVICES = "/dev/dri/card1";
+      };
+      description = "Variables for Hyprland sessions only, written to `uwsm/env-hyprland`.";
+    };
+  };
 
   options.wayland.windowManager.hyprland.displayScaling = {
     enable = lib.mkEnableOption "declarative, display-specific Hyprland scaling";
@@ -242,17 +274,19 @@ in
 
   config = {
     wayland.windowManager.hyprland = {
-      enable = true;
+      enable = lib.mkDefault pkgs.stdenv.hostPlatform.isLinux;
       # Hyprland 0.55+ reads `hyprland.lua`.
-      configType = "lua";
+      configType = lib.mkDefault "lua";
       # Use the NixOS-provided compositor and portal when embedded in NixOS;
       # otherwise use the matching Nixpkgs packages.  This repository does not
       # carry a separate Hyprland flake input.
-      package = if nixosHyprland then null else pkgs.hyprland;
-      portalPackage = if nixosHyprland then null else pkgs.xdg-desktop-portal-hyprland;
+      package = lib.mkDefault (if nixosHyprland then null else pkgs.hyprland);
+      portalPackage = lib.mkDefault (if nixosHyprland then null else pkgs.xdg-desktop-portal-hyprland);
 
       systemd = {
-        enable = lib.mkForce (!usingUWSMHyprland);
+        # UWSM manages the session units itself, so this outranks a plain
+        # setting from another module while still yielding to mkForce.
+        enable = lib.mkOverride 75 (!usingUWSMHyprland);
         variables = [ "--all" ];
       };
 
@@ -264,28 +298,48 @@ in
     # the declared output scale instead of hard-coding a host-specific pixel
     # value. A theme module such as Stylix can consume cursor.resolvedSize
     # without making this portable module depend on a particular theming stack.
-    home.pointerCursor.size = lib.mkIf (cfg.enable && cursorCfg.enable) (lib.mkForce derivedCursorSize);
-    home.sessionVariables.XCURSOR_SIZE = lib.mkIf (cfg.enable && cursorCfg.enable) (
-      lib.mkForce (toString derivedCursorSize)
+    #
+    # Priority 75 beats a theme module's plain definition and still yields to
+    # mkForce. The theme is a last resort, below mkDefault, because Home Manager
+    # requires one as soon as a size is set.
+    home.pointerCursor = lib.mkIf cursorSizing {
+      enable = lib.mkDefault true;
+      size = lib.mkOverride 75 derivedCursorSize;
+      name = lib.mkOverride 1400 "Adwaita";
+      package = lib.mkOverride 1400 pkgs.adwaita-icon-theme;
+    };
+    home.sessionVariables.XCURSOR_SIZE = lib.mkIf cursorSizing (
+      lib.mkOverride 75 (toString derivedCursorSize)
     );
 
-    # UWSM reads its own environment before starting Hyprland. Add both cursor
-    # protocols' derived sizes to its generic environment so native Wayland,
-    # XWayland, and legacy clients agree from the first process in the session.
-    # Theme selection remains local: this portable module must not impose a
-    # cursor package or theme name on every host.
-    xdg.configFile."uwsm/env".text = lib.mkIf (usingUWSMHyprland && cfg.enable && cursorCfg.enable) (
-      lib.mkAfter (
-        myLib.writers.renderBashText { inherit pkgs; } {
-          name = "set-cursor-size.sh";
-          text = ''
-            # shellcheck shell=bash
-            export XCURSOR_SIZE=@toString_derivedCursorSize@
-            export HYPRCURSOR_SIZE=@toString_derivedCursorSize@
-          '';
-        } { toString_derivedCursorSize = toString derivedCursorSize; }
+    # UWSM reads its own environment before starting Hyprland. Toolkit hints and
+    # both cursor protocols' derived sizes go to its generic environment so
+    # native Wayland, XWayland, and legacy clients agree from the first process
+    # in the session. Theme selection stays with the consumer.
+    wayland.windowManager.hyprland.uwsm.environment = lib.mkIf usingUWSMHyprland (
+      lib.mapAttrs (_: lib.mkDefault) (
+        {
+          NIXOS_OZONE_WL = "1";
+          GDK_BACKEND = "wayland,x11,*";
+          SDL_VIDEODRIVER = "wayland,x11,windows";
+          CLUTTER_BACKEND = "wayland";
+          QT_QPA_PLATFORM = "wayland;xcb";
+          ELECTRON_OZONE_PLATFORM_HINT = "auto";
+          _JAVA_AWT_WM_NONREPARENTING = "1";
+          MOZ_ENABLE_WAYLAND = "1";
+        }
+        // lib.optionalAttrs cursorSizing {
+          XCURSOR_SIZE = toString derivedCursorSize;
+          HYPRCURSOR_SIZE = toString derivedCursorSize;
+        }
       )
     );
+    xdg.configFile."uwsm/env" = lib.mkIf (uwsm.environment != { }) {
+      text = renderEnvironment uwsm.environment;
+    };
+    xdg.configFile."uwsm/env-hyprland" = lib.mkIf (uwsm.compositorEnvironment != { }) {
+      text = renderEnvironment uwsm.compositorEnvironment;
+    };
 
     assertions = [
       {
@@ -293,6 +347,13 @@ in
         message = ''
           wayland.windowManager.hyprland.displayScaling.displays is set but
           displayScaling.enable is false.
+        '';
+      }
+      {
+        assertion = !cfg.enable || config.wayland.windowManager.hyprland.configType == "lua";
+        message = ''
+          wayland.windowManager.hyprland.displayScaling writes Lua monitor
+          rules; set configType to lua.
         '';
       }
       {

@@ -4,8 +4,13 @@
   pkgs,
   ...
 }:
+let
+  home = config.home-manager.users.${config.system.primaryUser};
+  nativeShortcuts =
+    home.programs.voiceDictation.enable && !home.wayland.windowManager.hyprland.enable;
+in
 {
-  config = lib.mkIf config.home-manager.users.ianmh.programs.voiceDictation.enable {
+  config = lib.mkIf nativeShortcuts {
     boot.kernelModules = [ "uinput" ];
     # Handy's native push-to-talk backend needs evdev and uinput to consume the
     # shortcut without inserting a space. Grant the active local seat access,

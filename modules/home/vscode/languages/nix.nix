@@ -1,23 +1,17 @@
-{
-  config,
-  lib,
-  pkgs,
-  ...
-}:
-let
-  catalogExtensions = config.lib.vscode.catalogExtensions;
-in
-{
+{ lib, pkgs, ... }: {
   imports = [ ../default.nix ];
+  programs.vscode.catalogExtensionIds = [
+    "jnoortheen.nix-ide"
+    "ionutvmi.path-autocomplete"
+  ];
   programs.vscode.profiles.default = {
-    extensions = catalogExtensions [
-      "jnoortheen.nix-ide"
-      "ionutvmi.path-autocomplete"
-    ];
-
     userSettings = {
       "nix.enableLanguageServer" = true;
-      "nix.serverPath" = lib.getExe pkgs.nixd;
+      # The client labels all nixd stderr as errors, including protocol tracing.
+      "nix.serverPath" = [
+        (lib.getExe pkgs.nixd)
+        "--log=error"
+      ];
       "nix.serverSettings".nixd = {
         formatting.command = [
           "${lib.getExe pkgs.nixfmt}"

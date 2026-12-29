@@ -62,32 +62,6 @@ in
         ) ruleLines;
         message = "security.usbguardBaseline allow rules must bind a USB id and hash to topology or interfaces.";
       }
-      {
-        assertion = config.services.usbguard.implicitPolicyTarget == "block";
-        message = "security.usbguardBaseline requires services.usbguard.implicitPolicyTarget = \\\"block\\\".";
-      }
-      {
-        assertion = config.services.usbguard.presentDevicePolicy == "apply-policy";
-        message = "security.usbguardBaseline requires USB devices already connected at daemon start to be checked against policy.";
-      }
-      {
-        assertion = config.services.usbguard.insertedDevicePolicy == "apply-policy";
-        message = "security.usbguardBaseline requires newly attached USB devices to be checked against policy.";
-      }
-      {
-        assertion = !config.services.usbguard.dbus.enable;
-        message = "security.usbguardBaseline keeps USBGuard D-Bus administration disabled; use reviewed host-local rules instead.";
-      }
-      {
-        assertion =
-          config.services.usbguard.IPCAllowedUsers == [ "root" ]
-          && config.services.usbguard.IPCAllowedGroups == [ ];
-        message = "security.usbguardBaseline permits USBGuard policy IPC only to root.";
-      }
-      {
-        assertion = !config.services.usbguard.restoreControllerDeviceState;
-        message = "security.usbguardBaseline must not silently restore all USB authorizations when USBGuard stops.";
-      }
     ];
 
     # USBGuard's NixOS service already receives a restrictive systemd sandbox

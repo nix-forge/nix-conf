@@ -10,6 +10,7 @@
       lldb
 
       cppcheck
+      ccache
       gdb
       gnumake
       perl

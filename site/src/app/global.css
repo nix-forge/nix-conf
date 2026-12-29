@@ -1,0 +1,322 @@
+@import "tailwindcss" source("..");
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";
+
+/* A model kit: black plastic on a yellow box. White is the part in your hand. */
+@theme {
+  --font-sans: "Rubik Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+
+  --color-box: #f5b91f;
+  --color-plastic: #1b1913;
+  --color-print: #3d3414;
+
+  --color-fd-background: #fff;
+  --color-fd-foreground: #1b1913;
+  --color-fd-muted: #f5f4f0;
+  --color-fd-muted-foreground: #5d594d;
+  --color-fd-popover: #fff;
+  --color-fd-popover-foreground: #1b1913;
+  --color-fd-card: #f8f7f4;
+  --color-fd-card-foreground: #1b1913;
+  --color-fd-border: #dfdcd2;
+  --color-fd-primary: #855600;
+  --color-fd-primary-foreground: #fff;
+  --color-fd-secondary: #f0eee8;
+  --color-fd-secondary-foreground: #1b1913;
+  --color-fd-accent: #ece9e1;
+  --color-fd-accent-foreground: #1b1913;
+  --color-fd-ring: #855600;
+}
+
+.dark {
+  --color-fd-background: #13120f;
+  --color-fd-foreground: #efece4;
+  --color-fd-muted: #1f1d18;
+  --color-fd-muted-foreground: #b3ad9d;
+  --color-fd-popover: #1c1a16;
+  --color-fd-popover-foreground: #efece4;
+  --color-fd-card: #1c1a16;
+  --color-fd-card-foreground: #efece4;
+  --color-fd-border: #35322a;
+  --color-fd-primary: #f5b91f;
+  --color-fd-primary-foreground: #1b1913;
+  --color-fd-secondary: #25231d;
+  --color-fd-secondary-foreground: #efece4;
+  --color-fd-accent: #2d2a23;
+  --color-fd-accent-foreground: #efece4;
+  --color-fd-ring: #f5b91f;
+}
+
+/* The preset paints a gradient behind dark pages. */
+.dark body {
+  background-image: none;
+}
+
+@utility display {
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+@utility link {
+  text-decoration: underline;
+  text-decoration-color: var(--color-fd-primary);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+
+  &:hover {
+    text-decoration-thickness: 3px;
+  }
+}
+
+/* On the box, in both themes. */
+@utility button {
+  display: inline-flex;
+  align-items: center;
+  border: 2px solid var(--color-plastic);
+  border-radius: 10px;
+  padding: 0.625rem 1.25rem;
+  color: var(--color-plastic);
+  font-weight: 600;
+  transition: background-color 150ms;
+
+  &:hover {
+    background: rgb(27 25 19 / 0.1);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--color-plastic);
+    outline-offset: 3px;
+  }
+}
+
+@utility button-solid {
+  background: var(--color-plastic);
+  color: #fff;
+
+  &:hover {
+    background: #38342a;
+  }
+}
+
+/* Code must read as it is typed: no ligature may turn != into another sign. */
+code,
+kbd,
+pre {
+  font-variant-ligatures: none;
+}
+
+.prose :not(pre) > code {
+  overflow-wrap: anywhere;
+}
+
+/* A wide table scrolls, so names in it stay in one piece. */
+.prose td {
+  & code {
+    overflow-wrap: normal;
+    white-space: nowrap;
+  }
+
+  &:nth-child(2) {
+    min-width: 11rem;
+  }
+}
+
+/* The operators and comments of the code theme are too pale for small text. */
+.shiki [style*="#D73A49" i] {
+  --shiki-light: #b31d28 !important;
+}
+
+.shiki [style*="#6A737D" i] {
+  --shiki-light: #59626b !important;
+  --shiki-dark: #8b949e !important;
+}
+
+.prose :is(h2, h3, h4) code,
+#nd-toc code {
+  border: 0;
+  background: none;
+  padding: 0;
+}
+
+.sprue {
+  --bar: 10px;
+
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  border: var(--bar) solid var(--color-plastic);
+  border-radius: 20px;
+
+  /* The runner between the two rows. */
+  &::after {
+    position: absolute;
+    inset: calc(50% - var(--bar) / 2) 0 auto;
+    height: var(--bar);
+    background: var(--color-plastic);
+    content: "";
+  }
+
+  & .cell {
+    position: relative;
+    display: grid;
+
+    /* The gate that holds a part. */
+    &::before {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      width: 9px;
+      height: 28px;
+      margin-left: -4.5px;
+      background: var(--color-plastic);
+      content: "";
+      transition: height 160ms ease-out;
+
+      @media (width >= 40rem) {
+        height: 33px;
+      }
+    }
+
+    &:has([aria-pressed="true"])::before {
+      height: 10px;
+    }
+  }
+}
+
+.part-art {
+  overflow: visible;
+
+  & .part-fill {
+    fill: var(--part, var(--color-plastic));
+  }
+
+  & .part-line,
+  & .part-cut {
+    fill: none;
+    stroke: var(--part, var(--color-plastic));
+    stroke-width: 7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  & .part-cut {
+    stroke: var(--cut, var(--color-box));
+  }
+}
+
+.part {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  cursor: pointer;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1.25rem 0.25rem 1rem;
+  color: var(--color-plastic);
+
+  & span {
+    max-width: 100%;
+    overflow-wrap: break-word;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+  }
+
+  & .part-art {
+    width: clamp(3rem, 15vw, 5rem);
+    transition: transform 200ms cubic-bezier(0.2, 0.9, 0.3, 1.4);
+  }
+
+  &:hover .part-art {
+    transform: translateY(2px) rotate(-3deg);
+  }
+
+  &[aria-pressed="true"] {
+    --part: #fff;
+    --cut: var(--color-plastic);
+
+    & .part-art {
+      transform: translateY(4px) rotate(-9deg) scale(1.06);
+    }
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--color-plastic);
+    outline-offset: -8px;
+    border-radius: 14px;
+  }
+}
+
+/* As high as the card with the longest snippet, so the page does not jump. */
+.part-space {
+  min-height: 18rem;
+}
+
+.part-card {
+  margin-top: 1rem;
+  border-radius: 14px;
+  background: var(--color-fd-background);
+  padding: 1rem;
+  color: var(--color-fd-foreground);
+
+  & p {
+    margin-inline: 0.25rem;
+    line-height: 1.5;
+  }
+
+  & figure {
+    margin-block: 0.75rem 0;
+  }
+}
+
+.shot {
+  & img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 12px;
+  }
+
+  & figcaption {
+    margin-top: 0.75rem;
+    color: var(--color-fd-muted-foreground);
+    font-size: 0.9375rem;
+  }
+}
+
+.prose .shot,
+#nd-page .shot {
+  margin-block: 1.5rem;
+}
+
+@media (forced-colors: active) {
+  .part {
+    --part: CanvasText;
+    --cut: Canvas;
+
+    &[aria-pressed="true"] {
+      --part: Highlight;
+      --cut: Canvas;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .part .part-art,
+  .sprue .cell::before {
+    transition: none;
+  }
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+
+html > body[data-scroll-locked] {
+  margin-right: 0 !important;
+  --removed-body-scroll-bar-size: 0 !important;
+}

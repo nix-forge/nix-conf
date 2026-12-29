@@ -8,9 +8,25 @@ let
   cfg = config.security.dbusDconfBaseline;
 in
 {
-  options.security.dbusDconfBaseline.enable = lib.mkEnableOption ''
-    the D-Bus Broker and dconf desktop-integration baseline
-  '';
+  options.security.dbusDconfBaseline = {
+    enable = lib.mkEnableOption ''
+      the D-Bus Broker and dconf desktop-integration baseline
+    '';
+
+    userImplementation = lib.mkOption {
+      type = lib.types.enum [
+        "broker"
+        "dbus"
+      ];
+      default = "broker";
+      description = ''
+        Message bus implementation for user sessions. The system bus always
+        uses dbus-broker. Select the reference daemon when applications export
+        the same service through several profiles, which it resolves by search
+        precedence instead of reporting duplicates.
+      '';
+    };
+  };
 
   # Service modules also install packages in system.path. Merge their D-Bus
   # directories so the broker sees each activation file once. buildEnv checks
@@ -38,6 +54,15 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    # Keep the dbus package's own socket-activated user unit.
+    systemd.user.services = lib.mkIf (cfg.userImplementation == "dbus") {
+      dbus-broker = {
+        enable = false;
+        aliases = lib.mkForce [ ];
+      };
+      dbus.restartTriggers = [ config.environment.etc."dbus-1".source ];
+    };
+
     services.dbus = {
       enable = true;
 
@@ -57,25 +82,6 @@ in
     # The NixOS module installs the required D-Bus activation metadata and
     # GIO module; no hand-written activation service is needed.
     programs.dconf.enable = true;
-
-    assertions = [
-      {
-        assertion = config.services.dbus.enable;
-        message = "security.dbusDconfBaseline requires the system D-Bus service.";
-      }
-      {
-        assertion = config.services.dbus.implementation == "broker";
-        message = "security.dbusDconfBaseline requires dbus-broker; use a dedicated compatibility profile if a legacy service requires dbus-daemon.";
-      }
-      {
-        assertion = config.services.dbus.apparmor == "enabled";
-        message = "security.dbusDconfBaseline requires D-Bus AppArmor mediation to be enabled when available.";
-      }
-      {
-        assertion = config.programs.dconf.enable;
-        message = "security.dbusDconfBaseline requires dconf for GSettings-compatible desktop applications.";
-      }
-    ];
 
     # Do not add broad custom D-Bus XML allow rules here. The system bus is a
     # security boundary: each enabled service must ship its own narrow policy

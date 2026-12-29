@@ -19,8 +19,11 @@ let
   downloadFolder = libraryDir;
   mediaGroup = config.homelab.storage.group;
   namespace = config.homelab.vpn.namespace.name;
-  lidarrPort = toString config.services.lidarr.settings.server.port;
-  musicTools = (import ../../../../../../flake/runtime-packages.nix { inherit pkgs; }).musicApiTools;
+  inherit (config.homelab.vpn.namespace) bindAddress;
+  hostAddress = config.services.wyrmhole.namespaces.${namespace}.derived.hostLink.hostAddressIPv4;
+  # Loopback on the host, or the namespace address when Lidarr is confined.
+  lidarrUrl = config.homelab.catalog.lidarr.endpoint.url;
+  musicTools = pkgs.workstation-runtime.musicApiTools;
   rescan = lib.getExe' musicTools "rescan-shared-music-library";
   # Lidarr provides no readiness notification. Curl bounds safe GET retries;
   # the owning oneshot also caps the complete startup operation.
@@ -62,13 +65,11 @@ let
             "60"
             "--header"
             "@-"
-            "http://127.0.0.1:${lidarrPort}/api/v1/system/status"
+            "${lidarrUrl}/api/v1/system/status"
           ];
         };
   };
-  bootstrap =
-    lib.getExe
-      (import ../../../../../../flake/runtime-packages.nix { inherit pkgs; }).aurralBootstrap;
+  bootstrap = lib.getExe pkgs.workstation-runtime.aurralBootstrap;
 in
 {
   users.groups.aurral = { };
@@ -82,11 +83,16 @@ in
     home = "/var/lib/aurral";
   };
 
+  # Aurral's track webhook asks Lidarr to rescan when a file lands. This run
+  # only reconciles a delivery lost while Lidarr was down or merged into a
+  # scan already past that folder, and is the only trigger while the
+  # bootstrap leaves that webhook unmanaged beside others. Removable if
+  # Lidarr gains a watcher.
   systemd.timers.aurral-library-rescan = {
     wantedBy = [ "timers.target" ];
     timerConfig = {
       OnBootSec = "2min";
-      OnUnitActiveSec = "5min";
+      OnUnitActiveSec = "15min";
     };
   };
   systemd.services.aurral-library-rescan = {
@@ -94,7 +100,7 @@ in
     requires = [ "lidarr.service" ];
     after = [ "lidarr.service" ];
     environment = {
-      LIDARR_URL = "http://127.0.0.1:${lidarrPort}";
+      LIDARR_URL = lidarrUrl;
       MUSIC_ROOT = libraryDir;
       CURL = lib.getExe pkgs.curl;
       HTTP_TIMEOUT_SECONDS = "10";
@@ -117,7 +123,10 @@ in
       RestrictNamespaces = true;
       RestrictAddressFamilies = [ "AF_INET" ];
       IPAddressDeny = [ "any" ];
-      IPAddressAllow = [ "127.0.0.0/8" ];
+      IPAddressAllow = [
+        "127.0.0.0/8"
+        "${bindAddress}/32"
+      ];
       MemoryMax = "128M";
       TasksMax = 16;
     };
@@ -139,30 +148,27 @@ in
   systemd.services.aurral = {
     description = "Aurral music discovery and requests";
     wantedBy = [ "multi-user.target" ];
-    requires = [
-      "aurral-directories.service"
-      "aurral-lidarr-vpn.service"
-    ];
+    requires = [ "aurral-directories.service" ];
     after = [
       "aurral-directories.service"
-      "aurral-lidarr-vpn.service"
+      "lidarr.service"
       "network-online.target"
     ];
     wants = [ "network-online.target" ];
     vpn = {
       enable = true;
       inherit namespace;
-      extraAddressFamilies = [ "AF_UNIX" ];
     };
     unitConfig.RequiresMountsFor = mediaMounts ++ [ libraryDir ];
     environment = {
       AURRAL_QUALITY_POLICY = toString qualityPolicy;
       AURRAL_DATA_DIR = "/var/lib/aurral";
-      AURRAL_HOST = "127.0.0.1";
+      AURRAL_HOST = bindAddress;
       PORT = httpPort;
       DOWNLOAD_FOLDER = downloadFolder;
-      # Only the local reverse proxy may supply client IP headers.
-      TRUST_PROXY = "loopback";
+      # Only host clients over the host link, such as the reverse proxy, may
+      # supply client IP headers.
+      TRUST_PROXY = hostAddress;
       AURRAL_PUBLIC_URL = "https://aurral.${config.homelab.operations.lanHttps.domain}";
       APP_VERSION = pkgs.aurral.version;
       SESSION_EXPIRY_HOURS = "72";
@@ -227,7 +233,8 @@ in
       IPAddressAllow = [
         "127.0.0.0/8"
         "::1/128"
-        "${config.homelab.vpn.namespace.bindAddress}/32"
+        "${bindAddress}/32"
+        "${hostAddress}/32"
       ]
       ++ map (
         address: "${address}/${if lib.hasInfix ":" address then "128" else "32"}"
@@ -269,16 +276,16 @@ in
     description = "Prepare the managed music quality profile before Lidarr integration";
     requires = [
       "lidarr.service"
-      "nix-seal-activate.service"
+      "nix-seal.service"
     ];
     after = [
       "lidarr.service"
-      "nix-seal-activate.service"
+      "nix-seal.service"
     ];
     environment = {
       AURRAL_QUALITY_ONLY = "1";
       AURRAL_URL = cfg.backendUrl;
-      LIDARR_URL = "http://127.0.0.1:${lidarrPort}";
+      LIDARR_URL = lidarrUrl;
       SLSKD_URL = "unused";
       AURRAL_QUALITY_POLICY = toString qualityPolicy;
       AURRAL_DATA_DIR = "/var/lib/aurral";
@@ -296,7 +303,10 @@ in
       ProtectHome = true;
       PrivateTmp = true;
       IPAddressDeny = [ "any" ];
-      IPAddressAllow = [ "127.0.0.0/8" ];
+      IPAddressAllow = [
+        "127.0.0.0/8"
+        "${bindAddress}/32"
+      ];
     };
   };
   systemd.services.homelab-integrate-lidarr = {
@@ -306,9 +316,9 @@ in
 
   systemd.services.aurral-listenbrainz-identity = {
     description = "Validate Aurral's ListenBrainz identity without changing an account";
-    requires = [ "nix-seal-activate.service" ];
+    requires = [ "nix-seal.service" ];
     after = [
-      "nix-seal-activate.service"
+      "nix-seal.service"
       "network-online.target"
     ];
     wants = [ "network-online.target" ];
@@ -353,25 +363,23 @@ in
     wants = [ "aurral-listenbrainz-identity.service" ];
     requires = [
       "aurral.service"
-      "aurral-http-host.service"
       "aurral-quality-profile.service"
       "lidarr.service"
-      "nix-seal-activate.service"
+      "nix-seal.service"
     ];
     after = [
       "aurral-listenbrainz-identity.service"
       "aurral.service"
-      "aurral-http-host.service"
       "aurral-quality-profile.service"
       "lidarr.service"
-      "nix-seal-activate.service"
+      "nix-seal.service"
     ];
     environment = {
       LISTENBRAINZ_IDENTITY_RECEIPT = "/run/aurral-listenbrainz-identity/validated.json";
       # Aurral 3 uses the Lidarr plugin and dropped the import webhook route.
       AURRAL_LIDARR_WEBHOOK = if lib.versionOlder pkgs.aurral.version "3" then "1" else "0";
       AURRAL_URL = cfg.backendUrl;
-      LIDARR_URL = "http://127.0.0.1:${lidarrPort}";
+      LIDARR_URL = lidarrUrl;
       SLSKD_URL = "http://${config.homelab.vpn.namespace.bindAddress}:${toString config.homelab.apps.slskd.webPort}";
       AURRAL_QUALITY_POLICY = toString qualityPolicy;
       AURRAL_DATA_DIR = "/var/lib/aurral";
@@ -408,6 +416,7 @@ in
       IPAddressAllow = [
         "127.0.0.0/8"
         "::1/128"
+        "${bindAddress}/32"
       ];
       ReadWritePaths = [ "/var/lib/aurral" ];
     };
@@ -431,8 +440,12 @@ in
         && identity.vpn.namespace == namespace
         && identity.serviceConfig.NetworkNamespacePath == "/run/netns/${namespace}"
         && rescanService.IPAddressDeny == [ "any" ]
-        && rescanService.IPAddressAllow == [ "127.0.0.0/8" ];
-      message = "Aurral identity lookup must use the VPN and Lidarr rescans must stay on loopback.";
+        &&
+          rescanService.IPAddressAllow == [
+            "127.0.0.0/8"
+            "${bindAddress}/32"
+          ];
+      message = "Aurral identity lookup must use the VPN and Lidarr rescans must stay on this host.";
     }
     {
       assertion =

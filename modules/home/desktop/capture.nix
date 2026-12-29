@@ -2,6 +2,7 @@
   config,
   lib,
   myLib,
+  osConfig ? null,
   pkgs,
   ...
 }:
@@ -10,6 +11,19 @@ let
   cfg = config.desktop.capture;
   inherit (pkgs.stdenv.hostPlatform) isLinux;
   grimblastRegion = pkgs.grimblast-region;
+  obsStudio =
+    if lib.elem "nvidia" (osConfig.services.xserver.videoDrivers or [ ]) then
+      pkgs.symlinkJoin {
+        inherit (pkgs.obs-studio) name meta;
+        paths = [ pkgs.obs-studio ];
+        nativeBuildInputs = [ pkgs.makeWrapper ];
+        # OBS starts a separate NVENC probe that needs the current driver libraries.
+        postBuild = ''
+          wrapProgram "$out/bin/obs" --prefix LD_LIBRARY_PATH : /run/opengl-driver/lib
+        '';
+      }
+    else
+      pkgs.obs-studio;
   screenshot = writeBashTemplate {
     name = "desktop-screenshot";
     text = ''
@@ -59,12 +73,7 @@ let
       wlCopy = lib.getExe' pkgs.wl-clipboard "wl-copy";
     };
   };
-  hyprBind = key: command: {
-    _args = [
-      key
-      (lib.generators.mkLuaInline "hl.dsp.exec_cmd(${builtins.toJSON command})")
-    ];
-  };
+  hypr = import ./.hypr.nix { inherit config lib; };
 in
 {
   options.desktop.capture = {
@@ -83,6 +92,7 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    warnings = hypr.luaWarnings "desktop.capture";
     assertions = [
       {
         assertion = isLinux;
@@ -99,7 +109,7 @@ in
       pkgs.slurp
       pkgs.satty
       pkgs.wl-clipboard
-      pkgs.obs-studio
+      obsStudio
       pkgs.wf-recorder
       screenshot
       annotate
@@ -107,29 +117,25 @@ in
 
     # OBS uses the desktop portal and PipeWire source picker. No compositor
     # plugin is installed, so capture remains outside Hyprland's process.
-    wayland.windowManager.hyprland.settings.layer_rule =
-      lib.mkIf config.wayland.windowManager.hyprland.enable
-        [
-          {
-            match.namespace = "^(hyprpicker|selection)$";
-            no_anim = true;
-          }
-        ];
+    wayland.windowManager.hyprland.settings.layer_rule = lib.mkIf hypr.lua [
+      {
+        match.namespace = "^(hyprpicker|selection)$";
+        no_anim = true;
+      }
+    ];
 
-    wayland.windowManager.hyprland.settings.bind =
-      lib.mkIf config.wayland.windowManager.hyprland.enable
-        (
-          lib.mkAfter (
-            [
-              (hyprBind "PRINT" (lib.getExe' screenshot "desktop-screenshot"))
-              (hyprBind "SUPER + PRINT" "${lib.getExe' screenshot "desktop-screenshot"} full")
-              (hyprBind "SUPER + SHIFT + PRINT" (lib.getExe' screenshot "desktop-screenshot"))
-            ]
-            ++ lib.optionals (config.keyboard.macosShortcuts.enable or false) [
-              (hyprBind "SUPER + SHIFT + 3" "${lib.getExe' screenshot "desktop-screenshot"} full")
-              (hyprBind "SUPER + SHIFT + 4" (lib.getExe' screenshot "desktop-screenshot"))
-            ]
-          )
-        );
+    wayland.windowManager.hyprland.settings.bind = lib.mkIf hypr.lua (
+      lib.mkAfter (
+        [
+          (hypr.exec "PRINT" (lib.getExe' screenshot "desktop-screenshot"))
+          (hypr.exec "SUPER + PRINT" "${lib.getExe' screenshot "desktop-screenshot"} full")
+          (hypr.exec "SUPER + SHIFT + PRINT" (lib.getExe' screenshot "desktop-screenshot"))
+        ]
+        ++ lib.optionals hypr.macShortcuts [
+          (hypr.exec "SUPER + SHIFT + 3" "${lib.getExe' screenshot "desktop-screenshot"} full")
+          (hypr.exec "SUPER + SHIFT + 4" (lib.getExe' screenshot "desktop-screenshot"))
+        ]
+      )
+    );
   };
 }

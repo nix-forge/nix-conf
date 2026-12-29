@@ -89,7 +89,7 @@ pub(super) fn journal(dir: &Path, status: &str, evidence: &Value) -> Result<()> 
 }
 pub(super) fn record_path(state_directory: &Path, bundle: &str) -> PathBuf {
     state_directory.join(format!(
-        "{}.json",
+        "{:x}.json",
         base16ct::HexDisplay(&Sha256::digest(bundle.as_bytes()))
     ))
 }

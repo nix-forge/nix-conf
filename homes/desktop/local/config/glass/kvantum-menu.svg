@@ -1,0 +1,86 @@
+  <g id="menu-shadow-topleft">
+    <path style="fill:#000000;fill-opacity:0" d="M 2000,0 h 26 v 26 h -26 z" />
+    <path style="fill:#000000;fill-opacity:0.3" d="M 2026,26 L 2018.202,26 A 10,10 0 0 1 2026,18.202 Z" />
+  </g>
+  <g id="menu-shadow-topright">
+    <path style="fill:#000000;fill-opacity:0" d="M 2066,0 h 26 v 26 h -26 z" />
+    <path style="fill:#000000;fill-opacity:0.3" d="M 2066,26 L 2073.798,26 A 10,10 0 0 0 2066,18.202 Z" />
+  </g>
+  <g id="menu-shadow-bottomleft">
+    <path style="fill:#000000;fill-opacity:0" d="M 2000,66 h 26 v 26 h -26 z" />
+    <path style="fill:#000000;fill-opacity:0.3" d="M 2026,66 L 2018.202,66 A 10,10 0 0 0 2026,73.798 Z" />
+  </g>
+  <g id="menu-shadow-bottomright">
+    <path style="fill:#000000;fill-opacity:0" d="M 2066,66 h 26 v 26 h -26 z" />
+    <path style="fill:#000000;fill-opacity:0.3" d="M 2066,66 L 2073.798,66 A 10,10 0 0 1 2066,73.798 Z" />
+  </g>
+  <g id="menu-shadow-top">
+    <path style="fill:#000000;fill-opacity:0" d="M 2026,0 h 40 v 26 h -40 z" />
+    <path style="fill:#000000;fill-opacity:0.3" d="M 2026,18 h 40 v 8 h -40 z" />
+  </g>
+  <g id="menu-shadow-bottom">
+    <path style="fill:#000000;fill-opacity:0" d="M 2026,66 h 40 v 26 h -40 z" />
+    <path style="fill:#000000;fill-opacity:0.3" d="M 2026,66 h 40 v 8 h -40 z" />
+  </g>
+  <g id="menu-shadow-left">
+    <path style="fill:#000000;fill-opacity:0" d="M 2000,26 h 26 v 40 h -26 z" />
+    <path style="fill:#000000;fill-opacity:0.3" d="M 2018,26 h 8 v 40 h -8 z" />
+  </g>
+  <g id="menu-shadow-right">
+    <path style="fill:#000000;fill-opacity:0" d="M 2066,26 h 26 v 40 h -26 z" />
+    <path style="fill:#000000;fill-opacity:0.3" d="M 2066,26 h 8 v 40 h -8 z" />
+  </g>
+  <path id="menu-shadow-hint-top" style="fill:#000000;fill-opacity:0" d="M 2200,0 h 2 v 18 h -2 z" />
+  <path id="menu-shadow-hint-bottom" style="fill:#000000;fill-opacity:0" d="M 2210,0 h 2 v 18 h -2 z" />
+  <path id="menu-shadow-hint-left" style="fill:#000000;fill-opacity:0" d="M 2220,0 h 18 v 2 h -18 z" />
+  <path id="menu-shadow-hint-right" style="fill:#000000;fill-opacity:0" d="M 2250,0 h 18 v 2 h -18 z" />
+  <g id="menu-normal-topleft">
+    <path style="fill:#000000;fill-opacity:0.3" d="M 2308,8 L 2300.202,8 A 10,10 0 0 1 2308,0.202 Z" />
+  </g>
+  <g id="menu-normal-topright">
+    <path style="fill:#000000;fill-opacity:0.3" d="M 2348,8 L 2355.798,8 A 10,10 0 0 0 2348,0.202 Z" />
+  </g>
+  <g id="menu-normal-bottomleft">
+    <path style="fill:#000000;fill-opacity:0.3" d="M 2308,48 L 2300.202,48 A 10,10 0 0 0 2308,55.798 Z" />
+  </g>
+  <g id="menu-normal-bottomright">
+    <path style="fill:#000000;fill-opacity:0.3" d="M 2348,48 L 2355.798,48 A 10,10 0 0 1 2348,55.798 Z" />
+  </g>
+  <g id="menu-normal-top">
+    <path style="fill:#000000;fill-opacity:0.3" d="M 2308,0 h 40 v 8 h -40 z" />
+  </g>
+  <g id="menu-normal-bottom">
+    <path style="fill:#000000;fill-opacity:0.3" d="M 2308,48 h 40 v 8 h -40 z" />
+  </g>
+  <g id="menu-normal-left">
+    <path style="fill:#000000;fill-opacity:0.3" d="M 2300,8 h 8 v 40 h -8 z" />
+  </g>
+  <g id="menu-normal-right">
+    <path style="fill:#000000;fill-opacity:0.3" d="M 2348,8 h 8 v 40 h -8 z" />
+  </g>
+  <path id="menu-normal" style="fill:#000000;fill-opacity:0.3" d="M 2308,8 h 40 v 40 h -40 z" />
+  <g id="menuitem-normal-topleft">
+    <path style="fill:#ffffff;fill-opacity:0.13" d="M 2410,3 L 2400.417,3 A 5,5 0 0 1 2405,0 L 2410,0 Z" />
+  </g>
+  <g id="menuitem-normal-topright">
+    <path style="fill:#ffffff;fill-opacity:0.13" d="M 2430,3 L 2439.583,3 A 5,5 0 0 0 2435,0 L 2430,0 Z" />
+  </g>
+  <g id="menuitem-normal-bottomleft">
+    <path style="fill:#ffffff;fill-opacity:0.13" d="M 2410,23 L 2400.417,23 A 5,5 0 0 0 2405,26 L 2410,26 Z" />
+  </g>
+  <g id="menuitem-normal-bottomright">
+    <path style="fill:#ffffff;fill-opacity:0.13" d="M 2430,23 L 2439.583,23 A 5,5 0 0 1 2435,26 L 2430,26 Z" />
+  </g>
+  <g id="menuitem-normal-top">
+    <path style="fill:#ffffff;fill-opacity:0.13" d="M 2410,0 h 20 v 3 h -20 z" />
+  </g>
+  <g id="menuitem-normal-bottom">
+    <path style="fill:#ffffff;fill-opacity:0.13" d="M 2410,23 h 20 v 3 h -20 z" />
+  </g>
+  <g id="menuitem-normal-left">
+    <path style="fill:#ffffff;fill-opacity:0.13" d="M 2400,3 h 10 v 20 h -10 z" />
+  </g>
+  <g id="menuitem-normal-right">
+    <path style="fill:#ffffff;fill-opacity:0.13" d="M 2430,3 h 10 v 20 h -10 z" />
+  </g>
+  <path id="menuitem-normal" style="fill:#ffffff;fill-opacity:0.13" d="M 2410,3 h 20 v 20 h -20 z" />

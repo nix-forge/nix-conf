@@ -14,7 +14,7 @@ let
   };
 
   cfg = config.programs.libreofficePersonal;
-  libreofficePackage = pkgs.libreoffice;
+  libreofficePackage = if isDarwin then pkgs.libreoffice-bin else pkgs.libreoffice;
   profileDir =
     if isDarwin then
       "${config.home.homeDirectory}/Library/Application Support/LibreOffice/4/user"
@@ -203,7 +203,7 @@ let
 
   settingsJson = pkgs.writeText "libreoffice-managed-settings.json" (builtins.toJSON managedSettings);
 
-  settingsHelper = (import ../../flake/runtime-packages.nix { inherit pkgs; }).libreofficeSettings;
+  settingsHelper = pkgs.workstation-runtime.libreofficeSettings;
 
   settingsPatcher = writeBashTemplate {
     name = "libreoffice-apply-settings";
@@ -267,7 +267,7 @@ in
     package = lib.mkOption {
       type = lib.types.package;
       default = libreofficePackage;
-      defaultText = lib.literalExpression "pkgs.libreoffice";
+      defaultText = lib.literalExpression "pkgs.libreoffice-bin on macOS, otherwise pkgs.libreoffice";
       description = "LibreOffice package to install.";
     };
 
@@ -383,12 +383,12 @@ in
     home.activation = {
       libreofficeSettings = lib.mkIf cfg.settings.enable (
         lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-          ${settingsPatcher}/bin/libreoffice-apply-settings
+          run ${settingsPatcher}/bin/libreoffice-apply-settings
         ''
       );
 
       libreofficeLanguageToolState = lib.mkIf cfg.languageTool.enable (
-        lib.hm.dag.entryBefore [ "setupLaunchAgents" ] ''
+        lib.hm.dag.entryBetween [ "setupLaunchAgents" ] [ "writeBoundary" ] ''
           run ${lib.getExe' pkgs.coreutils "mkdir"} -m 700 -p ${lib.escapeShellArg languageToolLogDir}
         ''
       );

@@ -9,41 +9,28 @@
     # This 30 GiB interactive desktop exhausted RAM during concurrent builds.
     # The shared auto/0 settings allow 16 builds, each using all 16 CPUs.
     # Two large builders also exceed the daemon's reclaim threshold.
-    # Keep one derivation at a time, with eight compiler jobs on 16 threads.
-    # The aggregate CPU and memory limits retain interactive headroom.
-    max-jobs = lib.mkForce 1;
-    cores = lib.mkForce 8;
+    # Keep one derivation at a time, with twelve compiler jobs on 16 threads.
+    # Memory limits and scheduling weights retain interactive headroom.
+    max-jobs = 1;
+    cores = 12;
     # A representative package evaluation took comparable time with four and
     # sixteen evaluator threads. Bound evaluation separately from builders so
     # it does not request all logical CPUs during interactive work.
-    eval-cores = lib.mkForce 8;
+    eval-cores = 8;
   };
 
   # Bound daemon builders separately from user-side Nix evaluations.
   systemd.services.nix-daemon.serviceConfig = {
-    # Eight parallel Node/V8 workers stalled at the former 7/8 GiB limits.
-    MemoryHigh = 9216 * 1024 * 1024;
-    MemoryMax = 10240 * 1024 * 1024;
-    MemorySwapMax = 1024 * 1024 * 1024;
+    # Builds were throttled repeatedly at 9 GiB with 1 GiB of swap, stalling
+    # while cold pages had nowhere to go. Interactive protection now absorbs
+    # the larger budget.
+    MemoryHigh = 12 * 1024 * 1024 * 1024;
+    MemoryMax = 14 * 1024 * 1024 * 1024;
+    MemorySwapMax = 4 * 1024 * 1024 * 1024;
+    # No CPUQuota: builders may use idle CPUs, and scheduling weights yield
+    # them to the user slice under contention.
     CPUWeight = 50;
-    # Cargo job limits do not constrain test-created worker pools. On this
-    # 16-thread desktop, cap the whole daemon at 70% of logical CPU capacity
-    # while retaining lower scheduling priority when interactive work runs.
-    # systemd quotas are percentages of one CPU, so 16 * 70% = 1120%.
-    CPUQuota = "1120%";
-    # A failed builder must not cause systemd to stop all daemon connections.
-    OOMPolicy = "continue";
   };
-
-  # User applications are exported through overlapping Nix profiles and XDG
-  # service directories. The reference daemon handles their search precedence
-  # without treating repeated exports of the same service as errors. Keep the
-  # system broker, and use the dbus package's own socket-activated user unit.
-  systemd.user.services.dbus-broker = {
-    enable = false;
-    aliases = lib.mkForce [ ];
-  };
-  systemd.user.services.dbus.restartTriggers = [ config.environment.etc."dbus-1".source ];
 
   # This is an existing installation. Keep its original compatibility version;
   # it must never be raised to match the current nixpkgs release.
@@ -54,7 +41,7 @@
   # firmware clock depend on the configured display timezone. If this machine
   # continues to boot native Windows, configure that installation for UTC too.
   time = {
-    timeZone = "America/Los_Angeles";
+    inherit (config.site) timeZone;
     hardwareClockInLocalTime = false;
   };
   i18n.defaultLocale = "en_US.UTF-8";
@@ -69,7 +56,7 @@
   # GVfs starts wsdd on demand when GNOME Files browses Windows network shares.
   # Supply its upstream executable so the discovery backend can start.
   environment.systemPackages = with pkgs; [
-    seahorse
+    dix # NH compares closures on the remote target.
     wsdd
   ];
 
@@ -80,13 +67,6 @@
     enable = true;
     package = pkgs.hyprlock;
   };
-  # NixOS ships Hypridle's user unit, but that unit starts without the UWSM
-  # XDG environment and therefore cannot discover Home Manager's config at
-  # boot. Give the host-owned unit each user's persistent config explicitly.
-  systemd.user.services.hypridle.serviceConfig.ExecStart = lib.mkForce [
-    ""
-    "${lib.getExe config.services.hypridle.package} -c %h/.config/hypr/hypridle.conf"
-  ];
   security.pam.services = {
     hyprlock = {
       enableGnomeKeyring = true;
@@ -155,6 +135,8 @@
   boot.loader = {
     efi.canTouchEfiVariables = true;
     systemd-boot.enable = true;
+    # Keep the generation menu visible for rollback or alternate boot entries.
+    timeout = 3;
   };
 
   # This desktop's ESP is 1 GiB.  Reserve enough space for systemd-boot
@@ -166,55 +148,46 @@
   # /tmp reached roughly 15 GiB on this 30 GiB workstation. tmpfs keeps its
   # contents in memory (and can swap them), so large development caches and
   # abandoned scratch trees competed directly with the desktop and build
-  # budgets. Keep /tmp on the root filesystem and restore its conventional
-  # ephemeral lifetime at boot; the root filesystem has ample free space.
+  # budgets. Keep /tmp on the root filesystem and let the standard tmpfiles
+  # timer expire old contents. A recursive purge here delayed sysinit by
+  # more than six minutes when many development files had accumulated.
   boot.tmp = {
     useTmpfs = false;
-    cleanOnBoot = true;
+    cleanOnBoot = false;
   };
 
-  users.users.ianmh = {
+  users.users.${config.system.primaryUser} = {
     isNormalUser = true;
     uid = 1000;
     linger = true;
-    description = "IanHollow";
     # wheel is required for administration. GPU devices are granted through
     # logind/udev ACLs to the active graphical session. `tss` permits access
     # to the kernel TPM resource manager for deliberate TPM key management, not the raw TPM device. Rootless
     # Docker needs no root-equivalent docker group.
     extraGroups = [
       "wheel"
-      "ianmh"
+      config.system.primaryUser
       "tss"
     ];
     openssh.authorizedKeys.keys = [
-      "${lib.removeSuffix "\n" (builtins.readFile ../../../../homes/macbook-pro-m4/local/nix-seal/identity.pub)} deployment-client"
+      "${lib.removeSuffix "\n" (builtins.readFile config.site.keys.macbook.login)} deployment-client"
     ];
   };
 
   # nix-seal gives the desktop user's runtime secrets a private matching group
   # without changing the account's existing primary group.
-  users.groups.ianmh = { };
+  users.groups.${config.system.primaryUser} = { };
 
   # A NixOS deployment can execute arbitrary root activation code, so the
   # deploy credential is already root-equivalent. Authorize the MacBook key
   # directly for root instead of transmitting an interactive sudo password.
   # `restrict` removes interactive forwarding/agent/TTY capabilities from
-  # this deployment-only root login; normal administration uses `ianmh`.
+  # this deployment-only root login; normal administration uses the primary account.
   users.users.root.openssh.authorizedKeys.keys = [
-    "restrict ${lib.removeSuffix "\n" (builtins.readFile ../../../../homes/macbook-pro-m4/local/nix-seal/identity.pub)} deployment-client"
+    "restrict ${lib.removeSuffix "\n" (builtins.readFile config.site.keys.macbook.desktopDeploy)} desktop-deployment"
   ];
 
-  # `nh` is the local interface for building and activating this host.  Keep
-  # its flake path unset: the checkout may live on a different filesystem on
-  # the desktop than it does on the MacBook.  From a checkout, use
-  # `nh os switch . -H desktop`.  deploy-rs remains the remote deployment path,
-  # because its activation protocol supplies the connectivity rollback guard.
-  programs.nh.enable = true;
-
-  # Determinate Nix owns automatic garbage collection on this host, so do not
-  # enable nh's clean timer as a competing collector.
-
   system.activationSafety.enable = true;
+  system.activationSafety.deploymentIdentity = "private-desktop";
 
 }

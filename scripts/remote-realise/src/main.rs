@@ -80,18 +80,22 @@ fn record<'a>(document: &'a Value, derivation: &str) -> Result<&'a Value> {
 fn main_result() -> Result<i32> {
     let mut positional = Vec::new();
     let mut protected = Vec::new();
+    let mut denied_builders = Vec::new();
     let mut cores = 8u8;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "-h" | "--help" => {
                 println!(
-                    "usage: remote-realise host derivation result_root [--cores CORES] [--protected-system NAME]"
+                    "usage: remote-realise host derivation result_root [--cores CORES] [--protected-system NAME] [--deny-builder-host NAME]"
                 );
                 return Ok(0);
             }
             "--cores" => cores = args.next().ok_or("Missing cores")?.parse()?,
             "--protected-system" => protected.push(args.next().ok_or("Missing protected system")?),
+            "--deny-builder-host" => {
+                denied_builders.push(args.next().ok_or("Missing builder hostname")?)
+            }
             _ if arg.starts_with("--cores=") => cores = arg[8..].parse()?,
             _ if arg.starts_with("--protected-system=") => protected.push(arg[19..].to_string()),
             _ if arg.starts_with('-') => return Err("Unrecognized argument".into()),
@@ -123,6 +127,13 @@ fn main_result() -> Result<i32> {
     }
     if !(1..=16).contains(&cores) {
         return Err("Require 1-16 compiler jobs".into());
+    }
+    if !denied_builders.is_empty() {
+        let builder = capture(&mut remote(host, &["hostname", "-s"]))?;
+        let builder = builder.trim();
+        if denied_builders.iter().any(|denied| denied == builder) {
+            return Err(format!("'{builder}' is configured as a deployment target only").into());
+        }
     }
     let native = capture(&mut remote(
         host,

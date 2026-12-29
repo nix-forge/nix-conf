@@ -1,11 +1,8 @@
-{ pkgs, ... }: {
+_: {
   # The current LibrePods Linux clients change Bluetooth profiles themselves
   # and prefer SBC-XQ or SBC without considering AAC. Keep them out of the
   # audio path until that behavior can be patched upstream or locally.
   programs.librepods.enable = false;
-
-  # Inspect multichannel connections on demand without a second audio server.
-  environment.systemPackages = [ pkgs.qpwgraph ];
 
   # The mk5's separate CDC Ethernet function carries local mixer control.
   # Match the USB product, not eth0 or a port-dependent interface name. This
@@ -50,21 +47,6 @@
   networking.firewall.extraInputRules = ''
     iifname "motu-control" ip saddr 169.254.0.0/16 udp dport 1280 accept comment "MOTU USB control discovery"
   '';
-
-  # The user manager lingers so session services can run before a local login.
-  # Order the user-manager template directly after RTKit: lingering managers
-  # do not wait for systemd-user-sessions.service. Otherwise PipeWire can
-  # start before the realtime broker is ready.
-  # RTKit remains the privilege boundary; do not grant the whole audio group
-  # unrestricted realtime priority or CAP_SYS_NICE.
-  systemd.services.rtkit-daemon = {
-    wantedBy = [ "multi-user.target" ];
-    before = [ "systemd-user-sessions.service" ];
-  };
-  systemd.services."user@" = {
-    wants = [ "rtkit-daemon.service" ];
-    after = [ "rtkit-daemon.service" ];
-  };
 
   # Use one stable 48 kHz graph rather than dynamically changing rates.  48 kHz is native to
   # the USB interface and to the common game, video, and streaming paths.

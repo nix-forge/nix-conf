@@ -64,7 +64,16 @@ in
         message = "NetworkManager must not publish DHCP DNS when a local filtering or validating resolver owns upstream policy.";
       }
       {
-        assertion = lib.all (user: builtins.hasAttr user config.users.users) cfg.trustedUsers;
+        # The group grant below gives every trusted name a users.users entry.
+        # An account is one that NixOS also accepts as a normal or system
+        # user; low UIDs, such as root's, imply the latter.
+        assertion = lib.all (
+          name:
+          let
+            user = config.users.users.${name};
+          in
+          user.isNormalUser || user.isSystemUser || (user.uid != null && user.uid < 1000)
+        ) cfg.trustedUsers;
         message = "Every networking.networkManagerBaseline.trustedUsers entry must name an existing local account.";
       }
       {
@@ -82,7 +91,8 @@ in
       # second DHCP client running alongside it.
       useDHCP = false;
       dhcpcd.enable = false;
-      modemmanager.enable = lib.mkForce cfg.enableModemManager;
+      # NetworkManager enables it with mkDefault, which this must outrank.
+      modemmanager.enable = lib.mkOverride 900 cfg.enableModemManager;
 
       networkmanager = {
         enable = true;
@@ -106,21 +116,21 @@ in
           # A desktop must recover from an access-point restart without a
           # manual login. Zero is NetworkManager's documented infinite retry
           # value for profiles that inherit this global default.
-          "autoconnect-retries-default" = 0;
+          "autoconnect-retries-default" = lib.mkDefault 0;
         };
 
         settings = {
           main = {
             # Host identity is declarative; do not accept a DHCP or reverse
             # DNS supplied transient hostname.
-            "hostname-mode" = "none";
+            "hostname-mode" = lib.mkDefault "none";
           };
 
           connectivity = {
             # Avoid a periodic third-party HTTP probe and its privacy/false
             # portal trade-off. Users can still manage connections with nmcli,
             # nmtui, or a desktop frontend.
-            enabled = false;
+            enabled = lib.mkDefault false;
           };
         };
       };

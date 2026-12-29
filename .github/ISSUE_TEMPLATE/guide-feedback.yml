@@ -1,19 +1,19 @@
-name: Guide feedback
-description: Report a confusing or failing step, or a completed tutorial attempt.
-title: '[guide] '
+name: Documentation feedback
+description: Report a step that fails or confuses, or a module that did not work in your flake.
+title: '[docs] '
 body:
   - type: input
     id: page
     attributes:
-      label: Guide page and step
-      placeholder: First configuration, Build and inspect
+      label: Page or module
+      placeholder: Use a module, step 2, or dev-git
     validations:
       required: true
   - type: input
     id: revision
     attributes:
       label: Source revision
-      description: Paste the commit or tag you used. Do not include private repository URLs.
+      description: Paste the nix-conf commit from your flake.lock, and your nixpkgs revision.
     validations:
       required: true
   - type: dropdown
@@ -45,8 +45,3 @@ body:
         out secrets and personal account details.
     validations:
       required: true
-  - type: input
-    id: time
-    attributes:
-      label: Approximate time to the first successful build
-      description: Optional. Say whether dependencies were already cached.

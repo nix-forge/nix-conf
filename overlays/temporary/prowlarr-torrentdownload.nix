@@ -1,10 +1,12 @@
 { myLib, pkgs, ... }: {
   reason = "TorrentDownload drops music title separators and fails searches containing apostrophes.";
-  upstream = "https://github.com/Prowlarr/Indexers/blob/ecede5c247d8e31fa156ff49a8921c78327c5b5d/definitions/v11/torrentdownload.yml";
+  upstream = "https://github.com/Prowlarr/Indexers/blob/087e4e662a2bcf71e8d4e45c7bb35434b7f78a19/definitions/v11/torrentdownload.yml";
   removal = "The pinned definition normalizes apostrophe searches and returns parseable music release titles; repeat the Lidarr release-search regression before removal.";
   # Review Cardigann parser changes with nixpkgs. The definition itself remains
   # independently pinned by its fetch hash, and patch application fails on drift.
-  reviewedRevision = "c555305170f8bdcc9d420912c04cdf3d6d61d08c";
+  reviewedSources = {
+    "pkgs/by-name/pr/prowlarr" = "ba665cede63e25df7bd82ce849c10c5e024f0c8604a96634db614cd37d4d89e0";
+  };
   inputPath = [ "nixpkgs" ];
   apply =
     source:

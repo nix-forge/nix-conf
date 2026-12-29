@@ -1,4 +1,8 @@
-{ myLib, pkgs }:
+{
+  myLib,
+  pkgs,
+  semgrep,
+}:
 let
   inherit (pkgs) lib;
   writeShellApplication = myLib.writers.writeShellApplication { inherit pkgs; };
@@ -87,8 +91,7 @@ writeShellApplication {
       while IFS= read -r -d ''' file; do
         path=$repo/$file
         path=''${path#./}
-        # The patched upstream age source is covered through each dependency graph.
-        [[ $path != nix-seal/vendor/age/* && -f $path ]] || continue
+        [[ -f $path ]] || continue
         case $file in
         Cargo.toml | */Cargo.toml)
           manifest=$(cd "$repo" && cargo locate-project --workspace --message-format plain --manifest-path "$file")
@@ -169,16 +172,6 @@ writeShellApplication {
       cargo machete --skip-target-dir "''${members[@]}"
     }
 
-    legacy_tests() {
-      local normal_binary
-      normal_binary=$(
-        cd ../ || exit
-        cargo build --package nix-seal --bin nix-seal --all-features --locked --message-format=json-render-diagnostics |
-          jq -er 'select(.executable != null and .target.name == "nix-seal") | .executable'
-      ) || return 1
-      NIX_SEAL_NORMAL_TEST_BINARY="$normal_binary" cargo nextest run --locked --test rsa_migration
-    }
-
     workspace_doctests() {
       local -a members tests
       cargo metadata --locked --no-deps --format-version 1 |
@@ -210,10 +203,9 @@ writeShellApplication {
         done
       fi
       policy=deny.toml
-      if [[ $manifest == nix-seal/fuzz/Cargo.toml ]]; then
-        # The fuzz crate shares nix-seal's policy with a local license exception.
-        policy=../deny.toml
-      fi
+      case $manifest in
+      fuzz/Cargo.toml | nix-seal/fuzz/Cargo.toml) policy=../deny.toml ;;
+      esac
       case $lane in
       check)
         run "$manifest rustfmt" cargo fmt --all -- --check
@@ -243,17 +235,8 @@ writeShellApplication {
         ;;
       test)
         case $manifest in
-        nix-seal/Cargo.toml)
-          # nextest lists libtest executables. The scale benchmark has its own harness.
-          run "$manifest nextest" env NIX_SEAL_REQUIRE_INTEROP=1 NIX_SEAL_REQUIRE_SSHSIG_INTEROP=1 \
-            cargo nextest run "''${packages[@]}" --lib --bins --tests --no-fail-fast
-          run "$manifest doctests" workspace_doctests
-          ;;
-        nix-seal/legacy/Cargo.toml)
-          run "$manifest migration tests" legacy_tests
-          ;;
         # Fuzz targets use libFuzzer and have a dedicated suite.
-        nix-seal/fuzz/Cargo.toml) ;;
+        fuzz/Cargo.toml | nix-seal/fuzz/Cargo.toml) ;;
         *)
           run "$manifest nextest" cargo nextest run "''${packages[@]}" --lib --bins --tests --no-tests=pass --no-fail-fast
           run "$manifest doctests" workspace_doctests "''${exclusions[@]}"

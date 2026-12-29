@@ -5,13 +5,19 @@
   ...
 }:
 let
-  secretId = "hf-token";
-  hasSecret = lib.hasAttrByPath [ "nixSeal" "secrets" secretId ] config;
+  cfg = config.programs.huggingface-cli;
 in
 {
-  home.packages = [ pkgs.python3Packages.huggingface-hub ];
+  options.programs.huggingface-cli.tokenFile = lib.mkOption {
+    type = lib.types.nullOr lib.types.str;
+    default = null;
+    example = "/run/secrets/hf-token";
+    description = "Runtime file holding the Hugging Face access token. Must not be a store path.";
+  };
 
-  home.sessionVariables = lib.optionalAttrs hasSecret {
-    HF_TOKEN_PATH = config.nixSeal.secrets.${secretId}.path;
+  config = {
+    home.packages = [ pkgs.python3Packages.huggingface-hub ];
+
+    home.sessionVariables = lib.mkIf (cfg.tokenFile != null) { HF_TOKEN_PATH = cfg.tokenFile; };
   };
 }

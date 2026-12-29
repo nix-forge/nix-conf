@@ -12,7 +12,7 @@ requirements cannot be bypassed by queue admission.
 GitHub suppresses merge_group workflow events after GITHUB_TOKEN mutations.
 The reconciler explicitly dispatches missing required workflows against the
 queue ref, and dependency review compares main with the queue commit. Existing
-runs are reused, including failed runs. A twenty-minute schedule recovers missed
+runs are reused, including failed runs. An hourly schedule recovers missed
 events and queue refs that were not yet available during the original run.
 
 The Merge queue admission commit status records one automatic admission per PR
@@ -23,7 +23,7 @@ merge queue manually after enqueueing to start any missing queue workflows.
 
 Required checks and merge queue rules remain enforced. CI runs on PRs and merge
 groups; it does not repeat the same full build after a successful queued merge.
-CodeQL retains its main-branch scan, and documentation retains its publish job.
+CodeQL retains its main-branch scan.
 
 Shared queue regression tests live in [nix-forge/ci](https://github.com/nix-forge/ci).
 Repository-owned automated tests cover Nix library functions; nix-seal retains Rust tests.
@@ -54,10 +54,17 @@ required checks and their GitHub Actions app binding remain unchanged.
 ## Retiring check names
 
 Publish and validate replacement workflows before changing required contexts on
-`main`. The library-testing migration retires root legacy-symbol and CRX fuzz
-checks, framework selector fuzzing, package font-path fuzzing, homelab API fuzzing
-and its four x86 VM partitions, and nix-seal legacy-symbol and benchmark jobs.
-Replace homelab's four `Flake Check (x86_64-linux N/4)` contexts with
-`Flake Check (x86_64-linux)`. Keep the other required checks and their GitHub
-Actions app bindings. Live branch protection is administered separately from
-these source changes; removing a workflow file does not retire its requirement.
+`main`. Live branch protection is administered separately from these source
+changes: removing a workflow file or renaming a job does not retire its
+requirement, and a required context that no workflow reports blocks the queue.
+Keep the other required checks and their GitHub Actions app bindings.
+
+This repository still publishes `Reject removed secret-manager runtime
+references` from `ci.yml` and `Fuzz CRX extraction` from `fuzz.yml`, and the
+reconciler waits for both workflows. Retire the first by removing its job, its
+`queue-completion` `needs` entry and its required context together. Retire the
+second by removing `fuzz.yml`, both of its entries in
+`reconcile-merge-queue.yml` and its required context together. A submodule's
+check names are retired in the repository that publishes them; homelab still has
+to replace its four `Flake Check (x86_64-linux N/4)` contexts with
+`Flake Check (x86_64-linux)`.

@@ -1,58 +1,73 @@
-# Personal build and deployment policy. Imported by the repository justfile.
-task := ""
+# Host-specific build and deployment policy, imported by the root justfile.
+#
+# No recipe names a host. A host that other machines manage publishes a
+# `<hostname>-operation` package, which holds what is special about it, and
+# build-policy.json says which machine must build it.
 build_policy := flake + "/hosts/shared/local/build-policy.nix"
 
-# Build the proposed encrypted TPM-PIN system and optional homelab HDD without activating them.
-# Use Git's tracked source view so ignored scratch sockets cannot enter the flake.
-[group('NixOS')]
-desktop-storage-build: (guard-desktop-build-location "desktop")
-    NIX_CONF_STORAGE_BUILD_ROOT={{ quote(flake) }} nix build --no-link --impure --expr 'let f = builtins.getFlake ("git+file://" + builtins.getEnv "NIX_CONF_STORAGE_BUILD_ROOT" + "?submodules=1"); in (f.nixosConfigurations.desktop.extendModules { modules = [ ({ lib, ... }: { hardware.storage.encryptedRoot = { enable = true; unlockMethod = "tpm-pin"; }; hardware.storage.homelabHdd.enable = true; security.secureBootLanzaboote = { enable = lib.mkForce true; measuredBoot.enable = lib.mkForce true; }; }) ]; }).config.system.build.toplevel'
-
+# Run nh here for this machine, or the operation of another host.
 [private]
-guard-desktop-build-location hostname:
-    @target={{ quote(hostname) }}; \
-        actual_hostname="$(hostname -s)"; \
-        required="$(NIX_CONF_BUILD_TARGET="$target" nix eval --impure --raw --file {{ quote(build_policy) }} \
-          --apply 'policy: let target = builtins.getEnv "NIX_CONF_BUILD_TARGET"; in policy.${target}.host or ""')" || exit 1; \
-        if [[ -n "$required" && "$actual_hostname" != "$required" ]]; then \
-            echo "error: refusing to build NixOS host '$target' on '$actual_hostname'" >&2; \
-            echo "hint: use 'just desktop-build' or 'just desktop-deploy' from another machine" >&2; \
-            exit 1; \
-        fi
+[script("bash", "-euo", "pipefail")]
+os action hostname *args:
+    here="$(hostname -s)"
+    builder="$(NIX_CONF_BUILD_TARGET="$2" nix eval --store daemon --impure --raw --file {{ quote(build_policy) }} \
+        --apply 'policy: let target = builtins.getEnv "NIX_CONF_BUILD_TARGET"; in policy.${target}.host or ""')"
+    # A host that builds itself can be asked to from anywhere.
+    if [[ -n "$builder" && "$builder" != "$here" && "$builder" != "$2" ]]; then
+        echo "error: '$2' is built on '$builder'; run this command there" >&2
+        exit 1
+    fi
+    if [[ "$2" == "$here" ]]; then
+        exec nh os "$1" -H "$2" --no-write-lock-file . "${@:3}"
+    fi
+    exec nix run --accept-flake-config --no-write-lock-file ".#$2-operation" -- "$1" "${@:3}"
 
-# From another host, remotely build the desktop and show the activation diff
-[group('NixOS')]
-desktop-build *args:
-    deploy --remote-build --dry-activate {{ args }} {{ flake }}#desktop
+# Run nh on a Mac, or the operation of the Mac from another system.
+[private]
+[script("bash", "-euo", "pipefail")]
+darwin action hostname *args:
+    if [[ "$(uname -s)" == Darwin ]]; then
+        exec nh darwin "$1" -H "$2" --no-write-lock-file . "${@:3}"
+    fi
+    exec nix run --accept-flake-config --no-write-lock-file ".#$2-operation" -- "$1" "${@:3}"
 
-# From another host, remotely build and activate the desktop
-[group('NixOS')]
-desktop-deploy *args:
-    deploy --remote-build {{ args }} {{ flake }}#desktop
-
-# Build the Pi closure on the desktop and show the activation diff
-[group('NixOS')]
-raspberry-pi-build:
-    nix run --accept-flake-config {{ quote(flake + "#raspberry-pi-operation") }} -- build {{ quote(flake) }}
-
-# Build and activate the Pi through deploy-rs
-[group('NixOS')]
-raspberry-pi-deploy:
-    nix run --accept-flake-config {{ quote(flake + "#raspberry-pi-operation") }} -- deploy {{ quote(flake) }}
-
-# Build the MacBook from a fresh verified export and show the activation command.
+# Export tracked working files and submodules to a Mac as a verified immutable source.
 [group('Darwin')]
-[positional-arguments]
-macbook-build *args:
-    nix run {{ quote(flake + "#mac-source") }} -- auto --source {{ quote(flake) }} --kind build -- "$@"
+darwin-export hostname receipt *args:
+    nix run .#mac-source -- export --source {{ quote(flake) }} --host "$1" --receipt "$2" "${@:3}"
 
-# Activate with deploy-rs rollback policy using a fresh verified source export.
+# Run a native command on the Mac of an export after checking the source for drift.
 [group('Darwin')]
-[positional-arguments]
-macbook-deploy *args:
-    nix run {{ quote(flake + "#mac-source") }} -- auto --source {{ quote(flake) }} --kind deploy -- "$@"
+darwin-run receipt +args:
+    nix run .#mac-source -- run --receipt "$1" -- "${@:2}"
 
-# Capture a native desktop build with its evaluated and realized system output.
+# Run flake checks on a Mac against a fresh verified export.
+[group('Darwin')]
+darwin-check hostname:
+    nix run .#mac-source -- auto --source {{ quote(flake) }} --host "$1" --kind check
+
+# Run Nix library tests on a Mac against a fresh verified export.
+[group('Darwin')]
+darwin-test hostname *args:
+    nix run .#mac-source -- auto --source {{ quote(flake) }} --host "$1" --kind test -- "${@:2}"
+
+# Run a command on a Mac in a fresh verified export.
+[group('Darwin')]
+darwin-exec hostname +args:
+    nix run .#mac-source -- auto --source {{ quote(flake) }} --host "$1" --kind command -- "${@:2}"
+
+# Record a NixOS build and its realized system output as validation evidence.
 [group('Checks')]
-desktop-validation-build: (guard-desktop-build-location "desktop")
-    cd {{ quote(flake) }} && nix run .#workstation-evidence -- run --target desktop --check full-system --phase build --installable nixosConfigurations.desktop.config.system.build.toplevel -- just os-build desktop
+validation-build hostname:
+    nix run .#workstation-evidence -- run --target "$1" --check full-system --phase build --installable "nixosConfigurations.$1.config.system.build.toplevel" -- {{ quote(just_executable()) }} os-build "$1"
+
+# Build an instantiated derivation on a matching native remote host.
+[group('Packages')]
+[script("bash", "-euo", "pipefail")]
+remote-realise host derivation result-root cores="8":
+    policy_args="$(nix eval --raw --file {{ quote(build_policy) }} \
+        --apply 'policy: builtins.concatStringsSep "\n" (builtins.concatLists (builtins.attrValues (
+            builtins.mapAttrs (target: entry: [ "--protected-system" target ] ++
+              (if entry.allowAsBuilder or true then [] else [ "--deny-builder-host" target ])) policy)))')"
+    mapfile -t guards <<< "$policy_args"
+    exec nix run .#remote-realise -- "$1" "$2" "$3" --cores "$4" "${guards[@]}"

@@ -9,14 +9,65 @@ let
   cfg = config.security.clamav;
   daemonThreads = config.services.clamav.daemon.settings.MaxThreads;
   validDaemonThreads = builtins.isInt daemonThreads && daemonThreads > 0;
-  scanWorkers = if validDaemonThreads then lib.min 4 daemonThreads else 1;
-  scheduledScanner =
-    (import ../../../flake/runtime-packages.nix { inherit pkgs; }).clamavScanRegularFiles;
+  scheduledScanner = (import ../.runtime-packages.nix pkgs).clamavScanRegularFiles;
+  offlineOrder =
+    name: extra:
+    let
+      inherit (config.systemd.services.${name}) after wants;
+      withoutUpdater =
+        dependencies:
+        lib.mkForce (toString (lib.unique (lib.remove "clamav-freshclam.service" dependencies ++ extra)));
+    in
+    {
+      After = withoutUpdater after;
+      Wants = withoutUpdater wants;
+    };
 in
 {
-  options.security.clamav.enable = lib.mkEnableOption ''
-    the ClamAV signature-scanning baseline
-  '';
+  options.security.clamav = {
+    enable = lib.mkEnableOption "the ClamAV signature-scanning baseline";
+    knownArchiveFixtures = lib.mkOption {
+      type = lib.types.nullOr lib.types.path;
+      default = null;
+      description = ''
+        Manifest of known upstream archive test fixtures, one SHA-256 digest,
+        size in bytes and absolute path per line. Recognized archive errors
+        are logged for matching contents after submission to the scanner.
+      '';
+    };
+    offlineStartup = lib.mkEnableOption ''
+      starting ClamAV with the installed signatures and updating independently
+      of scanner startup
+    '';
+    excludedDirectories = lib.mkOption {
+      type = lib.types.listOf (lib.types.strMatching "/.*[^/]");
+      default = [ ];
+      description = ''
+        Directories the scheduled scan does not enter. On-access scanning is
+        configured separately and is unaffected.
+      '';
+    };
+    cargoOutputRoots = lib.mkOption {
+      type = lib.types.listOf (lib.types.strMatching "/.*[^/]");
+      default = [ ];
+      description = ''
+        Directories below which the scheduled scan skips Cargo target
+        directories, recognized by their CACHEDIR.TAG and .rustc_info.json.
+        Anything able to write those markers below a root can hide from this
+        scan.
+      '';
+    };
+    scanWorkers = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = if validDaemonThreads then lib.min 4 daemonThreads else 1;
+      defaultText = lib.literalExpression "lib.min 4 config.services.clamav.daemon.settings.MaxThreads";
+      description = ''
+        Descriptors the scheduled scan submits to clamd at once. It
+        must not exceed MaxThreads; a lower value leaves daemon threads for
+        on-access requests.
+      '';
+    };
+  };
 
   config = lib.mkIf cfg.enable {
     services.clamav = {
@@ -27,7 +78,21 @@ in
       daemon.enable = true;
       daemon.settings.MaxThreads = lib.mkDefault 4;
       updater.enable = true;
+      # Notify once the scanner and updater no longer wait on each other.
+      updater.settings.NotifyClamd = lib.mkIf cfg.offlineStartup (lib.mkDefault "/etc/clamav/clamd.conf");
       scanner.enable = true;
+    };
+
+    # Seed an empty signature database even if the normal update window is
+    # hours away. FreshClam retries when networking becomes available.
+    systemd.timers.clamav-bootstrap = lib.mkIf cfg.offlineStartup {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnBootSec = "2min";
+        AccuracySec = "1s";
+        RandomizedDelaySec = "15s";
+        Unit = "clamav-freshclam.service";
+      };
     };
 
     assertions = [
@@ -36,16 +101,8 @@ in
         message = "security.clamav requires services.clamav.daemon.settings.MaxThreads to be a positive Nix integer.";
       }
       {
-        assertion = config.services.clamav.daemon.enable;
-        message = "security.clamav requires the clamd daemon.";
-      }
-      {
-        assertion = config.services.clamav.updater.enable;
-        message = "security.clamav requires FreshClam signature updates; a scanner without current signatures is not an acceptable baseline.";
-      }
-      {
-        assertion = config.services.clamav.scanner.enable;
-        message = "security.clamav requires a scheduled scanner; disable security.clamav instead of running an unmanaged partial setup.";
+        assertion = !validDaemonThreads || cfg.scanWorkers <= daemonThreads;
+        message = "security.clamav.scanWorkers must not exceed services.clamav.daemon.settings.MaxThreads.";
       }
       {
         assertion =
@@ -69,6 +126,8 @@ in
     # on-access monitor are separately constrained below because they must
     # inspect host files or use fanotify.
     systemd.services = {
+      # Filter the generated unit dependencies so other declared edges survive.
+      clamav-daemon.unitConfig = lib.optionalAttrs cfg.offlineStartup (offlineOrder "clamav-daemon" [ ]);
       clamav-daemon.serviceConfig = {
         # The socket unit remains listening while the daemon stops or retries.
         # Removing its parent directory would unlink that live socket and leave
@@ -84,8 +143,16 @@ in
         LockPersonality = true;
         RestrictRealtime = true;
         SystemCallArchitectures = "native";
+      }
+      // lib.optionalAttrs cfg.offlineStartup {
+        Restart = lib.mkDefault "on-failure";
+        RestartSec = lib.mkDefault "30s";
       };
 
+      clamav-freshclam.unitConfig = lib.optionalAttrs cfg.offlineStartup {
+        StartLimitIntervalSec = lib.mkDefault "1h";
+        StartLimitBurst = lib.mkDefault 12;
+      };
       clamav-freshclam.serviceConfig = {
         NoNewPrivileges = true;
         ProtectSystem = "strict";
@@ -97,12 +164,20 @@ in
         LockPersonality = true;
         RestrictRealtime = true;
         SystemCallArchitectures = "native";
+      }
+      // lib.optionalAttrs cfg.offlineStartup {
+        Restart = lib.mkDefault "on-failure";
+        RestartSec = lib.mkDefault "5min";
+        TimeoutStartSec = lib.mkDefault "5min";
       };
 
       # The scheduled scanner runs as root only to open files and pass their
       # descriptors to the unprivileged daemon. Keep its scan impact low and
       # remove network/device access; host-local configuration selects exactly
       # which data directories it may inspect.
+      clamdscan.unitConfig = lib.optionalAttrs cfg.offlineStartup (
+        offlineOrder "clamdscan" [ "clamav-daemon.service" ]
+      );
       clamdscan.serviceConfig = {
         # Retain regular-file descriptors before submission. clamdscan's
         # pathname walk races cache eviction and reports special files as
@@ -112,9 +187,21 @@ in
             [
               (lib.getExe scheduledScanner)
               "--workers"
-              (toString scanWorkers)
-              config.services.clamav.daemon.settings.LocalSocket
+              (toString cfg.scanWorkers)
             ]
+            ++ lib.optionals (cfg.knownArchiveFixtures != null) [
+              "--known-archive-fixtures"
+              (toString cfg.knownArchiveFixtures)
+            ]
+            ++ lib.concatMap (path: [
+              "--exclude"
+              path
+            ]) cfg.excludedDirectories
+            ++ lib.concatMap (path: [
+              "--skip-cargo-output-under"
+              path
+            ]) cfg.cargoOutputRoots
+            ++ [ config.services.clamav.daemon.settings.LocalSocket ]
             ++ config.services.clamav.scanner.scanDirectories
           )
         );

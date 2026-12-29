@@ -10,6 +10,7 @@ use std::{
     process::{Command, ExitCode},
 };
 const ROOT: &str = "/dev/disk/by-partlabel/NIXOS-CRYPTROOT";
+const KEY_BYTES: usize = 64;
 fn success(program: &str, args: &[&str]) -> Result<()> {
     if !Command::new(program).args(args).status()?.success() {
         return Err(format!("{program} did not complete successfully").into());
@@ -31,6 +32,77 @@ fn protected_directory(path: &Path) -> Result<()> {
     fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
     Ok(())
 }
+fn metadata(device: &str) -> Result<Value> {
+    Ok(serde_json::from_slice(&capture(
+        "cryptsetup",
+        &["luksDump", "--dump-json-metadata", device],
+    )?)?)
+}
+fn opens(device: &str, path: &str, slot: Option<&str>) -> Result<bool> {
+    let mut command = Command::new("cryptsetup");
+    command.args(["open", "--test-passphrase", "--key-file", path]);
+    if let Some(slot) = slot {
+        command.args(["--key-slot", slot]);
+    }
+    Ok(command.arg(device).status()?.success())
+}
+fn slots(value: &Value) -> Result<&serde_json::Map<String, Value>> {
+    value["keyslots"]
+        .as_object()
+        .ok_or_else(|| "LUKS metadata has no keyslots".into())
+}
+/// Add a slot for the keyfile that unlocks quickly and is tried first.
+///
+/// Key stretching protects guessable passphrases. It adds nothing to a random
+/// 512-bit key, so this slot uses the PBKDF2 minimum, as systemd-cryptenroll
+/// does for its generated keys. Other slots stay unchanged: converting one in
+/// place can lose it if the write fails.
+fn enroll_fast_slot(device: &str, path: &str) -> Result<()> {
+    let before = metadata(device)?;
+    let before = slots(&before)?;
+    for (slot, value) in before {
+        if value["kdf"]["type"] == "pbkdf2"
+            && value["priority"] == 2
+            && opens(device, path, Some(slot))?
+        {
+            println!("Slot {slot} already unlocks quickly with this key.");
+            return Ok(());
+        }
+    }
+    let mut add = vec![
+        "luksAddKey",
+        "--batch-mode",
+        "--pbkdf",
+        "pbkdf2",
+        "--pbkdf-force-iterations",
+        "1000",
+    ];
+    if opens(device, path, None)? {
+        add.extend(["--key-file", path]);
+    } else {
+        println!("Enter the existing volume recovery passphrase when cryptsetup asks.");
+    }
+    add.extend([device, path]);
+    success("cryptsetup", &add)?;
+    let after = metadata(device)?;
+    let after = slots(&after)?;
+    let added: Vec<_> = after.keys().filter(|s| !before.contains_key(*s)).collect();
+    let [slot] = added[..] else {
+        return Err("expected exactly one new keyslot".into());
+    };
+    if before.iter().any(|(s, value)| after.get(s) != Some(value)) {
+        return Err("an existing keyslot changed; compare it with the header backup".into());
+    }
+    if !opens(device, path, Some(slot))? {
+        return Err(format!("new keyslot {slot} does not accept the key").into());
+    }
+    success(
+        "cryptsetup",
+        &["config", "--priority", "prefer", "--key-slot", slot, device],
+    )?;
+    println!("Slot {slot} now unlocks with this key and is tried first.");
+    Ok(())
+}
 fn key(device: &str, path: &str) -> Result<()> {
     luks(device)?;
     let path = Path::new(path);
@@ -42,7 +114,7 @@ fn key(device: &str, path: &str) -> Result<()> {
         .open(path)
     {
         Ok(mut file) => {
-            let mut data = [0; 64];
+            let mut data = [0; KEY_BYTES];
             File::open("/dev/urandom")?.read_exact(&mut data)?;
             file.write_all(&data)?;
             file.sync_all()?;
@@ -62,28 +134,10 @@ fn key(device: &str, path: &str) -> Result<()> {
     {
         return Err("key must be a root-owned single-link regular file with mode 0600".into());
     }
-    let path = path.to_str().ok_or("keyfile path is not UTF-8")?;
-    if Command::new("cryptsetup")
-        .args(["open", "--test-passphrase", "--key-file", path, device])
-        .status()?
-        .success()
-    {
-        println!("The existing key is already enrolled.");
-    } else {
-        println!("Enter the existing volume recovery passphrase when cryptsetup asks.");
-        success("cryptsetup", &["luksAddKey", device, path])?;
-        success(
-            "cryptsetup",
-            &["open", "--test-passphrase", "--key-file", path, device],
-        )?;
+    if metadata.len() != KEY_BYTES as u64 {
+        return Err(format!("key must be the {KEY_BYTES} random bytes this tool generates").into());
     }
-    Ok(())
-}
-fn tokens() -> Result<Value> {
-    Ok(serde_json::from_slice(&capture(
-        "cryptsetup",
-        &["luksDump", "--dump-json-metadata", ROOT],
-    )?)?)
+    enroll_fast_slot(device, path.to_str().ok_or("keyfile path is not UTF-8")?)
 }
 fn has_token(value: &Value, require_pin: bool) -> bool {
     value["tokens"].as_object().is_some_and(|tokens| {
@@ -140,7 +194,7 @@ fn run() -> Result<()> {
                 );
             }
             success(string(&policy, "pcrlockExecutable")?, &["is-supported"])?;
-            if has_token(&tokens()?, false) {
+            if has_token(&metadata(ROOT)?, false) {
                 return Err("A TPM token already exists. Review it and use the documented recovery procedure before replacing it.".into());
             }
             println!("First test the recovery passphrase. This does not alter its slot.");
@@ -155,7 +209,7 @@ fn run() -> Result<()> {
                     ROOT,
                 ],
             )?;
-            if !has_token(&tokens()?, true) {
+            if !has_token(&metadata(ROOT)?, true) {
                 return Err("Enrollment did not produce a TPM token with PIN protection.".into());
             }
         }

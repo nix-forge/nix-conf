@@ -86,8 +86,11 @@
               cfg.fonts.enable && cfg.profileNames != [ ] && (config.typography.designLibrary or "none") == "none"
             ) [ (pkgs.google-fonts.override { fonts = [ "Iosevka Charon Mono" ]; }) ];
 
-            programs.vscode.profiles = lib.genAttrs cfg.profileNames (_: {
-              extensions = theme.localExtensions ++ catalogExtensions theme.extensionIds;
+            # The default profile shares the single lookup of catalogExtensionIds.
+            programs.vscode.catalogExtensionIds = lib.mkIf (lib.elem "default" cfg.profileNames) theme.extensionIds;
+            programs.vscode.profiles = lib.genAttrs cfg.profileNames (name: {
+              extensions =
+                theme.localExtensions ++ lib.optionals (name != "default") (catalogExtensions theme.extensionIds);
               userSettings = {
                 ## Appearances ##
                 "editor.cursorSmoothCaretAnimation" = "explicit";

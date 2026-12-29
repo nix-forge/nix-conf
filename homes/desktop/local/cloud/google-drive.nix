@@ -4,7 +4,6 @@
   myLib,
   pkgs,
   osConfig,
-  options,
   ...
 }:
 let
@@ -19,14 +18,14 @@ let
       mountDirectory = mount;
       passwordFile = password;
       clientFile = client;
-      runtimeDirectory = config.nixSeal.runtimeDirectory;
+      runtimeDirectory = "/run/user/${toString osConfig.users.users.${config.home.username}.uid}";
       rclone = lib.getExe pkgs.rclone;
       cat = lib.getExe' pkgs.coreutils "cat";
       systemctl = lib.getExe' pkgs.systemd "systemctl";
       notify = lib.getExe' pkgs.libnotify "notify-send";
     }
   );
-  helper = (import ../../../../flake/runtime-packages.nix { inherit pkgs; }).googleDriveRuntime;
+  helper = pkgs.workstation-runtime.googleDriveRuntime;
   command = writeShellApplication {
     name = "google-drive";
     text = ''
@@ -38,20 +37,18 @@ in
   assertions = [
     {
       assertion = osConfig.hardware.storage.encryptedRoot.enable;
-      message = "Google Drive's plaintext VFS cache requires the desktop's encrypted storage.";
-    }
-    {
-      assertion = config.nixSeal.runtimeStorage == "volatile-tmpfs-noswap";
-      message = "Google Drive OAuth setup requires nix-seal's protected volatile runtime.";
+      message = "Google Drive's plaintext VFS cache and swapped OAuth setup files require the desktop's encrypted storage.";
     }
   ];
 
-  nixSeal.secrets = [
-    {
-      google-drive-config-password.source = "homes/desktop/local/secrets/google-drive-config-password.age";
-    }
-    { google-drive-oauth-client.source = "homes/desktop/local/secrets/google-drive-oauth-client.age"; }
-  ];
+  nixSeal.secrets = {
+    google-drive-config-password.generate = true;
+    # Only the first setup reads it.
+    google-drive-oauth-client = {
+      optional = true;
+      description = "Google Cloud, OAuth clients, Desktop app, client JSON";
+    };
+  };
 
   home.packages = [
     pkgs.rclone
@@ -61,7 +58,7 @@ in
     name = "Google Drive on the web";
     comment = "Edit Google Docs, Sheets and Slides in the browser";
     exec = "${lib.getExe' pkgs.xdg-utils "xdg-open"} https://drive.google.com/";
-    icon = "folder-remote";
+    icon = "google-drive";
     categories = [
       "Network"
       "Office"
@@ -71,8 +68,8 @@ in
   home.activation.googleDriveDirectories = lib.hm.dag.entryBefore [ "syncDirectoryBookmarks" ] ''
     run ${lib.getExe command} init
   '';
-  # The default bookmark list is an option default, so retain it explicitly.
-  xdg.directoryBookmarks.entries = options.xdg.directoryBookmarks.entries.default ++ [
+  xdg.directoryBookmarks.enable = true;
+  xdg.directoryBookmarks.entries = [
     {
       path = mount;
       label = "Google Drive";

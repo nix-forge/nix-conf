@@ -1,10 +1,4 @@
-{
-  lib,
-  modules,
-  inputs,
-  ...
-}:
-{
+{ modules, root, ... }: {
   system = "x86_64-linux";
   username = "ianmh";
   homeDirectory = "/home/ianmh";
@@ -13,92 +7,41 @@
   # expose an independent activation that cannot preserve its noswap guarantee.
   standalone = false;
 
-  secrets = {
-    publicKey = lib.removeSuffix "\n" (builtins.readFile ./local/nix-seal/identity.pub);
-  };
+  modules =
+    import ../shared/workstation.nix { inherit modules root; }
+    ++ (with modules; [
+      home-manager-conflicts
+      xdg-portal
 
-  nixpkgsArgs = (import ./local/package-policy.nix { }).lib.targetPackagePolicy inputs;
+      # Keep the workstation's command-line tools explicit rather than selecting
+      # the whole `cli` directory.
+      cli-ffmpeg
+      cli-files
+      cli-hf
+      cli-images
+      cli-jq
+      cli-nh
+      cli-openssl
+      cli-pandoc
+      cli-pdf
+      cli-processes
+      cli-ripgrep
+      cli-sqlite
+      cli-yq
 
-  modules = with modules; [
+      shells-aliases
+      shells-atuin
+      shells-bash
+      shells-starship
+      shells-carapace
+      shells-eza
+      shells-fzf
+      shells-integration
+      shells-tmux
+      shells-zoxide
 
-    ## Base
-    determinate
-    nix-settings
-    registry
-    cache
-    xdg
-    nixSeal
-
-    fonts
-    desktop-optional-emoji-fonts
-    desktop-dictation
-    dev
-    xdg-portal
-
-    # Keep the workstation's command-line tools explicit. `cli-whisper`
-    # brings a machine-learning runtime and is intentionally opt-in rather
-    # than an implicit dependency of every desktop Home Manager generation.
-    cli-ffmpeg
-    cli-files
-    cli-hf
-    cli-images
-    cli-jq
-    cli-nh
-    cli-openssl
-    cli-pandoc
-    cli-pdf
-    cli-processes
-    cli-ripgrep
-    cli-sqlite
-    cli-yq
-
-    shells-aliases
-    shells-atuin
-    shells-bash
-    shells-starship
-    shells-carapace
-    shells-eza
-    shells-fzf
-    shells-integration
-    shells-tmux
-    shells-zoxide
-
-    wm-hyprland
-    desktop
-    ssh
-    services-ssh-forwards
-    dev-jj-identity
-
-    firefox
-    zen-browser
-    helium-browser
-    chrome
-
-    vscode
-    vscode-languages
-    vscode-ai
-    vscode-defaultvisual
-    neovim
-    neovim-defaulteditor
-
-    keyboard-macos-shortcuts
-    terminals-ghostty
-    terminals-ghostty-defaultterminal
-    mpv
-    moonfin
-    feishin
-
-    stylix
-    stylix-targets-zen-browser
-
-    discord
-    signal
-    zoom
-    spotify
-    bitwarden
-    lightcraft
-    prismlauncher
-
-  ];
-
+      wm-hyprland
+      desktop
+      dev-postgresql
+    ]);
 }

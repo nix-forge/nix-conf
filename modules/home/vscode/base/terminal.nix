@@ -7,6 +7,7 @@
 }:
 let
   checkedShellText = myLib.writers.checkedShellText { inherit pkgs; };
+  mkDefaults = import ../../.mk-defaults.nix lib;
   vscode = lib.escapeShellArg (
     if config.programs.vscode.enable && config.programs.vscode.package != null then
       lib.getExe config.programs.vscode.package
@@ -25,7 +26,7 @@ in
     in
     lib.mkMerge [
       # Terminal profiles
-      {
+      (mkDefaults {
         "terminal.integrated.shellIntegration.enabled" = true;
 
         # Ctrl+J runs a multiline ble.sh command when the terminal has focus.
@@ -37,7 +38,7 @@ in
         # use it to delete from the cursor to the end of the line. Chords
         # remain available in editors and other non-terminal views.
         "terminal.integrated.allowChords" = false;
-      }
+      })
       (lib.mkIf (lib.hasAttr "SHELL" config.home.sessionVariables) (
         let
           shellPath = config.home.sessionVariables.SHELL;
@@ -45,7 +46,7 @@ in
           # executable path needs to retain it for the generated JSON.
           shellName = builtins.unsafeDiscardStringContext (lib.last (lib.splitString "/" shellPath));
         in
-        {
+        mkDefaults {
           # Define terminal profiles for all enabled shells
           "terminal.integrated.profiles.${os}" = {
             ${shellName} = {
@@ -62,7 +63,7 @@ in
           "terminal.integrated.defaultProfile.${os}" = shellName;
         }
       ))
-      {
+      (mkDefaults {
         # Automation needs a deterministic Bash without login files, prompts,
         # aliases, or interactive hooks.
         "terminal.integrated.automationProfile.${os}" = {
@@ -72,8 +73,8 @@ in
             "--norc"
           ];
         };
-      }
-      {
+      })
+      (mkDefaults {
         # set the default shell for Copilot
         "chat.tools.terminal.terminalProfile.${os}" = {
           path = lib.getExe' pkgs.bashInteractive "bash";
@@ -85,7 +86,7 @@ in
             COPILOT = "1";
           };
         };
-      }
+      })
 
     ];
   programs.bash.initExtra = lib.mkOrder 10 (checkedShellText {

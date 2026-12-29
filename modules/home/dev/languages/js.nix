@@ -1,4 +1,10 @@
-{ config, pkgs, ... }: {
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+{
   home.packages = with pkgs; [
     bun
     nodejs
@@ -9,10 +15,8 @@
     playwright-test
   ];
 
-  home.sessionVariables = {
-    # Keep browser binaries writable so each project can install the exact
-    # Playwright revision pinned by its lockfile.
+  # Existing macOS downloads use the XDG cache rather than ~/Library/Caches.
+  home.sessionVariables = lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
     PLAYWRIGHT_BROWSERS_PATH = "${config.xdg.cacheHome}/ms-playwright";
-    PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "1";
   };
 }

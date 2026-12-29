@@ -19,16 +19,48 @@ let
     }
   );
   checkedShellText = myLib.writers.checkedShellText { inherit pkgs; };
-  writeShellApplication = myLib.writers.writeShellApplication { inherit pkgs; };
-  desktopUid = toString config.users.users.ianmh.uid;
+  desktopUid = toString config.users.users.${config.system.primaryUser}.uid;
+
+  # Reclaim protection for interactive work, in GiB. With cgroup2 recursive
+  # protection, any share a parent holds that no child claims is divided by
+  # usage, so large agent groups absorbed most of it. Claim it explicitly and
+  # keep every ancestor equal to the sum of the claims below it.
+  protection = {
+    session = 2;
+    graphicalApps = 4;
+    t3Server = 1;
+    editor = 1;
+  };
+  appProtection = protection.graphicalApps + protection.t3Server + protection.editor;
+  userProtection = "${toString (protection.session + appProtection)}G";
+
+  # Units owned by Home Manager or created at runtime take a drop-in only.
+  protectUnit = section: gib: {
+    overrideStrategy = "asDropin";
+    text = ''
+      [${section}]
+      MemoryLow=${toString gib}G
+    '';
+  };
 in
 {
-  # Cold interactive pages exhausted the original swap during validation.
-  # Keep this fallback inside the encrypted root and retain all RAM ceilings.
+  # zswap caches compressed pages in RAM in front of disk swap and writes the
+  # coldest back as it fills. A full zram device instead kept cold pages in RAM
+  # while newer ones went to disk. zswap needs disk swap behind it, so hosts
+  # without the encrypted root keep the shared zram default.
+  boot.zswap.enable = config.hardware.storage.encryptedRoot.enable;
+  zramSwap.enable = !config.boot.zswap.enable;
+
+  # Compressed swap is much cheaper than re-reading evicted files. Weigh
+  # anonymous and file reclaim equally instead of strongly avoiding swap.
+  boot.kernel.sysctl."vm.swappiness" = 100;
+
+  # Every zswap page also holds a disk swap slot, so disk capacity bounds the
+  # total. Keep this inside the encrypted root.
   swapDevices = lib.mkIf config.hardware.storage.encryptedRoot.enable [
     {
       device = "/swap/workstation";
-      size = 8 * 1024;
+      size = 24 * 1024;
       priority = -1;
     }
   ];
@@ -51,8 +83,13 @@ in
     # Protection must be assigned at each ancestor. These are best-effort
     # reclaim protections, not preallocated RAM or immunity from the OOM killer.
     slices = {
-      user.sliceConfig.MemoryLow = "6G";
-      "user-${desktopUid}".sliceConfig.MemoryLow = "6G";
+      user.sliceConfig.MemoryLow = userProtection;
+      "user-${desktopUid}".sliceConfig.MemoryLow = userProtection;
+      # Without protection, idle homelab services that answer a person are
+      # swapped out and the first request after a quiet period waits for
+      # swap-in. This root slice has no ancestor to claim from, and no member
+      # claims a share, so recursive protection divides it among them by usage.
+      homelab_interactive.sliceConfig.MemoryLow = "2G";
     };
     services = {
       mkswap-swap-workstation = lib.mkIf config.hardware.storage.encryptedRoot.enable {
@@ -67,7 +104,7 @@ in
       };
       "user@${desktopUid}" = {
         overrideStrategy = "asDropin";
-        serviceConfig.MemoryLow = "6G";
+        serviceConfig.MemoryLow = userProtection;
       };
       # The daemon RAM/swap limits remain in system.nix.
       nix-daemon.serviceConfig.IOWeight = 50;
@@ -76,12 +113,20 @@ in
     user.slices = {
       background.sliceConfig.IOWeight = 25;
       session.sliceConfig = {
-        MemoryLow = "2G";
+        MemoryLow = "${toString protection.session}G";
         CPUWeight = 200;
         IOWeight = 200;
       };
-      app.sliceConfig.MemoryLow = "4G";
+      app.sliceConfig.MemoryLow = "${toString appProtection}G";
+      app-graphical.sliceConfig.MemoryLow = "${toString protection.graphicalApps}G";
     };
+    user.units = {
+      "t3code.service" = protectUnit "Service" protection.t3Server;
+      # Electron editors started outside the graphical slice create these.
+      "app-code-.scope" = protectUnit "Scope" protection.editor;
+    };
+    # Nothing opts into ManagedOOM*=kill. Killing a whole cgroup on pressure
+    # would end agent sessions that the kernel can otherwise reclaim around.
     oomd.enable = true;
 
     # Keep core dumps bounded on the encrypted root filesystem.
@@ -106,34 +151,6 @@ in
     '';
   };
 
-  # Preserve unexpected unmanaged files rather than blocking activation or
-  # overwriting them. Each backup has a private, unique directory.
-  home-manager.backupCommand = lib.getExe (writeShellApplication {
-    name = "home-manager-preserve-file";
-    runtimeInputs = [ pkgs.coreutils ];
-    text = ''
-      # shellcheck shell=bash
-      if [[ $# != 1 || ! -e $1 && ! -L $1 ]]; then
-        echo "Expected one existing Home Manager conflict path" >&2
-        exit 1
-      fi
-      umask 077
-      backup_root="''${XDG_STATE_HOME:-$HOME/.local/state}/home-manager/conflicts"
-      mkdir -p -- "$backup_root"
-      backup_dir=$(mktemp -d "$backup_root/backup.XXXXXXXX")
-      printf '%s\n' "$1" >"$backup_dir/original-path"
-      # Dereference file symlinks so garbage collection cannot erase the
-      # preserved content of a manually installed Nix-store configuration.
-      if [[ -L $1 && ! -e $1 ]]; then
-        printf 'Symlink target was unavailable at backup time.\n' >"$backup_dir/content-unavailable"
-      else
-        cp -aL -- "$1" "$backup_dir/content"
-      fi
-      mv -- "$1" "$backup_dir/original"
-      printf 'Preserved unmanaged configuration in %s\n' "$backup_dir" >&2
-    '';
-  });
-
   system.build.desktopMemoryPolicy = pkgs.linkFarm "desktop-memory-policy" (
     [
       {
@@ -146,7 +163,9 @@ in
       }
       {
         name = "preserve-configuration.sh";
-        path = pkgs.writeText "preserve-configuration.sh" config.home-manager.users.ianmh.home.activation.preserveConfigurationConflicts.data;
+        path =
+          pkgs.writeText "preserve-configuration.sh"
+            config.home-manager.users.${config.system.primaryUser}.home.activation.preserveConfigurationConflicts.data;
       }
       {
         name = "backup-policy-cleanup.sh";
@@ -194,6 +213,7 @@ in
         [
           "session"
           "app"
+          "app-graphical"
           "background"
         ]
     ++
@@ -207,13 +227,14 @@ in
           "user-${desktopUid}.slice"
           "user@${desktopUid}.service"
           "nix-daemon.service"
+          "homelab_interactive.slice"
         ]
     ++
       map
         (name: {
           name = "user/${name}.service.d/60-memory.conf";
           path =
-            config.home-manager.users.ianmh.xdg.configFile."systemd/user/${name}.service.d/60-memory.conf".source;
+            config.home-manager.users.${config.system.primaryUser}.xdg.configFile."systemd/user/${name}.service.d/60-memory.conf".source;
         })
         [
           "hypridle"
@@ -257,12 +278,12 @@ in
       {
         name = "user/app-org.chromium.Chromium-.scope.d/50-oom-policy.conf";
         path =
-          config.home-manager.users.ianmh.xdg.configFile."systemd/user/app-org.chromium.Chromium-.scope.d/50-oom-policy.conf".source;
+          config.home-manager.users.${config.system.primaryUser}.xdg.configFile."systemd/user/app-org.chromium.Chromium-.scope.d/50-oom-policy.conf".source;
       }
       {
         name = "user/app-org.chromium.Chromium-.scope.d/70-swap-headroom.conf";
         path =
-          config.home-manager.users.ianmh.xdg.configFile."systemd/user/app-org.chromium.Chromium-.scope.d/70-swap-headroom.conf".source;
+          config.home-manager.users.${config.system.primaryUser}.xdg.configFile."systemd/user/app-org.chromium.Chromium-.scope.d/70-swap-headroom.conf".source;
       }
     ]
   );

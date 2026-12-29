@@ -18,8 +18,8 @@ let
     "${config.home.homeDirectory}/Applications"
     "--state-dir"
     "${config.xdg.stateHome}/macos-applications/recovery.noindex"
-    "--query-script"
-    "${./scripts/application-paths.js}"
+    "--query-executable"
+    (lib.getExe cfg.registryQueryPackage)
   ];
   commands = lib.mapAttrsToList (
     name: command:
@@ -113,7 +113,7 @@ let
   };
 in
 {
-  imports = [ ./application-lifecycle.nix ];
+  imports = [ ./.application-lifecycle.nix ];
   options.macos.applications = {
     enable = lib.mkEnableOption "canonical copied macOS applications and launch paths" // {
       default = pkgs.stdenv.hostPlatform.isDarwin && config.targets.darwin.copyApps.enable;

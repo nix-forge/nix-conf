@@ -4,11 +4,9 @@ let
 in
 {
   nixSeal.secrets.homebridge-vesync-username = {
-    phase = "services";
     restartUnits = [ "homebridge.service" ];
   };
   nixSeal.secrets.homebridge-vesync-password = {
-    phase = "services";
     restartUnits = [ "homebridge.service" ];
   };
 

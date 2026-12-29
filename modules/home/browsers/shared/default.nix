@@ -55,6 +55,7 @@ let
   setDefaultBrowser =
     pkgs.runCommandCC "hm-set-default-browser"
       {
+        strictDeps = true;
         nativeBuildInputs = [ pkgs.swift ];
         meta.mainProgram = "hm-set-default-browser";
         meta.platforms = lib.platforms.darwin;
@@ -68,7 +69,7 @@ let
               # Variables and functions are supplied by the owning activation or build phase.
               # shellcheck disable=SC2154
               mkdir -p "$out/bin"
-              swiftc -target @swiftTarget@ -swift-version 6 -warnings-as-errors -parse-as-library -O @set_default_browser_swift@ -o "$out/bin/hm-set-default-browser"
+              swiftc -target @swiftTarget@ -swift-version @swiftLanguageMode@ -warnings-as-errors -parse-as-library -O @set_default_browser_swift@ -o "$out/bin/hm-set-default-browser"
 
               # Missing arguments return before the helper changes any browser registration.
               if "$out/bin/hm-set-default-browser" >usage.log 2>&1; then
@@ -86,7 +87,8 @@ let
           }
           {
             set_default_browser_swift = ./set-default-browser.swift;
-            swiftTarget = lib.escapeShellArg "${pkgs.stdenv.hostPlatform.darwinArch}-apple-macosx${pkgs.stdenv.hostPlatform.darwinMinVersion}";
+            swiftTarget = lib.escapeShellArg pkgs.stdenv.hostPlatform.swift.triple;
+            swiftLanguageMode = lib.versions.major pkgs.swift.version;
           }
       );
 
@@ -188,12 +190,7 @@ in
 
       heliumExtensions = mkOption {
         type = types.attrsOf types.str;
-        default = {
-          sponsorBlock = "mnjggcdmjocbbbhaepdhchncahnbgone";
-          bitwarden = "nngceckbapebfimnlniiiahkandclblb";
-          karakeep = "kgcjekpmcjjogibpjebkhaanilehneje";
-          refinedGitHub = "hlepfoohegkhhmjieoechaddaejaokhf";
-        };
+        default = { };
         description = "Named Chrome Web Store extension IDs used by Helium.";
       };
     };
@@ -209,7 +206,9 @@ in
   };
 
   config = lib.mkMerge [
-    (lib.optionalAttrs (systemChromiumPolicies != null) {
+    # mkIf, not optionalAttrs: standalone Home Manager resolves osConfig through
+    # config, so it must not decide which attributes this module defines.
+    (lib.mkIf (systemChromiumPolicies != null) {
       programs.browserSuite = {
         chromium = {
           extensionUpdateUrl = lib.mkDefault systemChromiumPolicies.extensionUpdateUrl;

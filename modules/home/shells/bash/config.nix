@@ -4,13 +4,13 @@ let
 in
 {
   home.packages = [ pkgs.bash-language-server ];
-  home.sessionVariables.SHELL = lib.getExe pkgs.bashInteractive;
+  home.sessionVariables.SHELL = lib.mkDefault (lib.getExe pkgs.bashInteractive);
 
   programs.bash = {
-    enable = true;
-    package = pkgs.bashInteractive;
-    enableCompletion = true;
-    enableVteIntegration = lib.mkIf isLinux true;
+    enable = lib.mkDefault true;
+    package = lib.mkDefault pkgs.bashInteractive;
+    enableCompletion = lib.mkDefault true;
+    enableVteIntegration = lib.mkIf isLinux (lib.mkDefault true);
 
     historyControl = [ "ignoreboth" ];
     historyIgnore = [
@@ -38,8 +38,8 @@ in
     ];
     # Atuin owns durable, searchable history. Keep enough native history for a
     # useful offline fallback without repeatedly scanning a six-figure list.
-    historySize = 20000;
-    historyFileSize = 40000;
+    historySize = lib.mkDefault 20000;
+    historyFileSize = lib.mkDefault 40000;
 
     shellOptions = [
       "histappend"

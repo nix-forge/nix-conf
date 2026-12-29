@@ -1,4 +1,10 @@
-{ lib, inputs, ... }: {
+{
+  lib,
+  inputs,
+  mainInputs,
+  ...
+}:
+{
   perSystem =
     {
       config,
@@ -8,11 +14,23 @@
     }:
     let
       inherit (config.pre-commit.settings) enabledPackages package shellHook;
+      # Take the repaired package from the Nixpkgs pin it is reviewed against.
+      semgrep =
+        let
+          mainPkgs = mainInputs.nixpkgs.legacyPackages.${pkgs.stdenv.buildPlatform.system};
+        in
+        (import ../../overlays/temporary {
+          inputs = mainInputs;
+          pkgs = mainPkgs;
+        }).apply
+          "semgrep-tomli"
+          mainPkgs.semgrep;
       rustWorkspaces = import ./rust-workspaces.nix {
-        inherit myLib;
+        inherit myLib semgrep;
         pkgs = pkgs.buildPackages;
       };
       workspace = import ../rust-workspace.nix { pkgs = pkgs.buildPackages; };
+      rustTestTools = lib.optional pkgs.buildPackages.stdenv.hostPlatform.isLinux pkgs.buildPackages.python3;
       preferShellCargoTools = ''
         # Cargo prepends its home bin directory when it is absent from PATH.
         export PATH="$PATH:''${CARGO_HOME:-$HOME/.cargo}/bin"
@@ -34,10 +52,6 @@
         rustOverlay = inputs.rust-overlay;
         inherit (config.devShells) ciRust;
       };
-      javascriptTools = import ./javascript-tools.nix {
-        inherit myLib;
-        pkgs = pkgs.buildPackages;
-      };
     in
     {
       # Warm the exact compiler/lint toolchain used by the Rust gate.
@@ -47,20 +61,23 @@
         buildInputs =
           workspace.buildInputs
           ++ lib.optionals pkgs.buildPackages.stdenv.hostPlatform.isDarwin [ pkgs.buildPackages.libiconv ];
-        packages = with pkgs.buildPackages; [
-          cargo
-          cargo-deny
-          cargo-nextest
-          rust-analyzer
-          rustc
-          rustfmt
-          clippy
-          pkg-config
-          semgrep
-          rustWorkspaces
-        ];
+        packages =
+          rustTestTools
+          ++ (with pkgs.buildPackages; [
+            cargo
+            cargo-deny
+            cargo-nextest
+            rust-analyzer
+            rustc
+            rustfmt
+            clippy
+            pkg-config
+            rustWorkspaces
+          ])
+          ++ [ semgrep ];
       };
       devShells.rustAnalysis = rustTooling.rustAnalysis;
+      devShells.rustFuzz = rustTooling.rustFuzz;
       devShells.rustVerification = rustTooling.rustVerification;
       devShells.ci = pkgs.buildPackages.mkShellNoCC {
         inherit shellHook;
@@ -78,9 +95,9 @@
         NIX_LDFLAGS = lib.optionalString pkgs.buildPackages.stdenv.hostPlatform.isDarwin "-L${pkgs.buildPackages.libiconv}/lib";
         packages =
           enabledPackages
+          ++ rustTestTools
           ++ [
             package
-            javascriptTools
             rustWorkspaces
           ]
           ++ (with pkgs.buildPackages; [
@@ -89,6 +106,7 @@
             cargo-audit
             cargo-deny
             clippy
+            cloc
             deadnix
             direnv
             editorconfig-checker

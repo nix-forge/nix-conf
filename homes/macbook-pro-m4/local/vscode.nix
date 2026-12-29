@@ -1,14 +1,18 @@
 _: {
-  programs.vscode.rust.denyWarnings = true;
+  programs.vscode = {
+    rust.denyWarnings = true;
 
-  programs.vscode.profiles.default.userSettings = {
-    "remote.SSH.serverInstallPath" = {
-      "perlmutter.nersc.gov" = "/pscratch/sd/i/imh39";
-      "perlmutter-agent" = "/pscratch/sd/i/imh39";
+    remote.clientSettings = {
+      "remote.SSH.serverInstallPath" = {
+        "perlmutter.nersc.gov" = "/pscratch/sd/i/imh39";
+        "perlmutter-agent" = "/pscratch/sd/i/imh39";
+      };
+      "remote.SSH.remotePlatform".desktop = "linux";
+      "remote.SSH.maxReconnectionAttempts" = 2;
+      # Allow brief network interruptions without keeping disconnected Linux
+      # extension hosts and language servers around for the default three hours.
+      "remote.SSH.reconnectionGraceTime" = 1800;
+      "remote.SSH.useFlock" = false;
     };
-    # Avoid discovery writing the peer platform into immutable user settings.
-    "remote.SSH.remotePlatform".desktop = "linux";
-    "remote.SSH.maxReconnectionAttempts" = 2;
-    "remote.SSH.useFlock" = false;
   };
 }

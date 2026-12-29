@@ -1,4 +1,9 @@
-{ inputs, myLib, ... }: {
+{ inputs, myLib, ... }:
+let
+  # Every host and home reads the site's shared facts.
+  siteFacts.modules = [ ../hosts/shared/local/site-module.nix ];
+in
+{
   imports = [ inputs.nix-config-framework.flakeModules.default ];
 
   flake.lib = myLib // {
@@ -16,5 +21,10 @@
   nixConfigFramework = {
     root = ../.;
     extraSpecialArgs = { inherit myLib; };
+    defaults = {
+      nixos = siteFacts;
+      darwin = siteFacts;
+      home = siteFacts;
+    };
   };
 }

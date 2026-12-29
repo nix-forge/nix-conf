@@ -2,7 +2,6 @@
   self,
   lib,
   inputs,
-  myLib,
   ...
 }:
 let
@@ -17,9 +16,8 @@ let
       source = "modules/home/services/ssh-forwards.nix";
       platforms = systems;
       dependencies = "Home Manager; provisioned SSH authentication and host keys";
-      state = "Forward processes and private logs; endpoints remain target-owned";
+      state = "Forward processes; endpoints remain target-owned";
       validation = "Static checks and module setting validation; runtime acceptance is operator-owned";
-      guide = "runtime-features.md";
     }
     {
       name = "Protected Jujutsu identity";
@@ -29,10 +27,9 @@ let
       };
       source = "modules/home/dev/jj-identity.nix";
       platforms = systems;
-      dependencies = "Home Manager; myLib; runtime credential producer or enabled Git";
+      dependencies = "Home Manager; runtime credential producer or enabled Git";
       state = "Private runtime identity fragment; signing policy remains independent";
       validation = "Static checks and module setting validation; runtime acceptance is operator-owned";
-      guide = "runtime-features.md";
     }
     {
       name = "Rust editor support";
@@ -42,10 +39,9 @@ let
       };
       source = "modules/home/vscode/languages/rust.nix";
       platforms = systems;
-      dependencies = "Home Manager; nix4vscode input; project-owned Cargo toolchain";
+      dependencies = "Home Manager; project-owned Cargo toolchain";
       state = "Editor configuration; remote editor installation paths remain target-owned";
       validation = "Static checks and module setting validation; runtime acceptance is operator-owned";
-      guide = "runtime-features.md";
     }
     {
       name = "Activation safety";
@@ -58,7 +54,6 @@ let
       dependencies = "NixOS native pre-switch checks; nvd";
       state = "No persistent application state; intentional hostname migrations are explicit";
       validation = "Static checks and module setting validation; runtime acceptance is operator-owned";
-      guide = "runtime-features.md";
     }
     {
       name = "Runtime IWD profiles";
@@ -68,10 +63,9 @@ let
       };
       source = "modules/nixos/network/iwd-profiles.nix";
       platforms = lib.filter (lib.hasSuffix "-linux") systems;
-      dependencies = "NixOS; myLib; protected root-owned runtime credential files";
+      dependencies = "NixOS; protected root-owned runtime credential files";
       state = "Mutable IWD profiles; SSIDs and credentials remain outside the store";
       validation = "Static checks and module setting validation; runtime acceptance is operator-owned";
-      guide = "runtime-features.md";
     }
     {
       name = "Adaptive I/O cost";
@@ -84,7 +78,6 @@ let
       dependencies = "NixOS; cgroup v2 I/O cost kernel support; selected whole disks";
       state = "Kernel controller state; measured operator policies take precedence";
       validation = "Static checks and module setting validation; runtime acceptance is operator-owned";
-      guide = "runtime-features.md";
     }
     {
       name = "Graphical practice VM";
@@ -94,7 +87,6 @@ let
       dependencies = "QEMU; Sway software rendering; disposable local console";
       state = "Practice disk remains separate from the host account";
       validation = "Static checks and module setting validation; runtime acceptance is operator-owned";
-      guide = "graphical-demo.md";
     }
     {
       name = "Validation and performance records";
@@ -104,7 +96,6 @@ let
       dependencies = "Git; Nix for system validation; native host for platform-specific evidence";
       state = "Private local receipts and logs; reviewed summaries may be shared";
       validation = "Static checks and module setting validation; runtime acceptance is operator-owned";
-      guide = "validation.md";
     }
     {
       name = "Git defaults";
@@ -114,7 +105,6 @@ let
       dependencies = "Home Manager; libsecret on Linux or Keychain on macOS for credential storage";
       state = "Repositories and credential-backend data remain user-owned";
       validation = "Static checks and module setting validation; runtime acceptance is operator-owned";
-      guide = "git.md";
     }
     {
       name = "File search";
@@ -124,7 +114,6 @@ let
       dependencies = "Home Manager; shell integration module for keybindings";
       state = "No application database; searched files remain user-owned";
       validation = "Static checks and module setting validation; runtime acceptance is operator-owned";
-      guide = "file-search.md";
     }
     {
       name = "Shell prompt";
@@ -134,7 +123,6 @@ let
       dependencies = "Home Manager; shell integration";
       state = "No persistent application state required";
       validation = "Static checks and module setting validation; runtime acceptance is operator-owned";
-      guide = "prompt.md";
     }
     {
       name = "Secure Boot preparation";
@@ -145,10 +133,9 @@ let
       source = "modules/nixos/boot/secure-boot.nix";
       platforms = [ "x86_64-linux" ];
       interface = "security.secureBootLanzaboote options";
-      dependencies = "Lanzaboote flake input; UEFI; attended key enrollment and recovery";
+      dependencies = "UEFI; attended key enrollment and recovery";
       state = "Signing keys, ESP and recovery material require independent protection";
       validation = "Static checks and module setting validation; runtime acceptance is operator-owned";
-      guide = "update-and-recover.md";
     }
     {
       name = "Application recovery drills";
@@ -162,7 +149,6 @@ let
       dependencies = "Provisioned backup repository; application-specific export and semantic checks";
       state = "Exports, backup repositories and drill receipts; live recovery remains operator-owned";
       validation = "Static checks and module setting validation; runtime acceptance is operator-owned";
-      guide = "recovery-drills.md";
     }
     {
       name = "Service and backup health";
@@ -172,30 +158,34 @@ let
       dependencies = "Desktop storage policy; operator-provided unattended notification command";
       state = "Freshness receipts and pending delivery state; notification acceptance is tested separately";
       validation = "Static checks and module setting validation; runtime acceptance is operator-owned";
-      guide = "recovery-drills.md";
     }
     {
       name = "Windows guest";
       optionReference = {
         kind = "nixos";
         path = "virtualisation.libvirtWorkstation";
-        moduleSource = "modules/nixos/virtualisation/libvirt.nix";
+        moduleSource = "modules/nixos/virtualisation/libvirt/default.nix";
       };
-      source = "modules/nixos/virtualisation/windows-vm.nix";
+      source = "modules/nixos/virtualisation/libvirt/.windows-vm/default.nix";
       platforms = [ "x86_64-linux" ];
       interface = "virtualisation.libvirtWorkstation.windowsVm options";
-      dependencies = "libvirtWorkstation module; myLib; KVM; user-supplied Windows media";
+      dependencies = "libvirtWorkstation module; KVM; user-supplied Windows media";
       state = "Disk, firmware variables and virtual TPM must be recovered together";
       validation = "Static checks and module setting validation; runtime acceptance is operator-owned";
-      guide = "features.md";
     }
   ];
   documentedFeatures = builtins.filter (feature: feature ? optionReference) features;
+  # `modules/home/dev/git.nix` is exported as the selector `dev-git`.
+  selector =
+    source:
+    lib.concatStringsSep "-" (
+      lib.drop 2 (lib.splitString "/" (lib.removeSuffix ".nix" (lib.removeSuffix "/default.nix" source)))
+    );
   optionReferences = map (
     feature:
     feature.optionReference
     // {
-      source = ../. + "/${feature.optionReference.moduleSource or feature.source}";
+      module = selector (feature.optionReference.moduleSource or feature.source);
       path = lib.splitString "." feature.optionReference.path;
     }
   ) documentedFeatures;
@@ -207,8 +197,8 @@ let
     source: !builtins.pathExists (self.outPath + "/" + source)
   ) catalogSources;
   modulesFor =
-    kind:
-    map (reference: reference.source) (
+    kind: exports:
+    map (reference: exports.${reference.module}) (
       builtins.filter (reference: reference.kind == kind) optionReferences
     );
 in
@@ -230,16 +220,17 @@ in
   perSystem =
     { pkgs, ... }:
     let
+      inherit (pkgs.stdenv.hostPlatform) system;
+      # Evaluate what a consumer gets: exported modules and stock nixpkgs,
+      # without this flake's special arguments or overlays.
       documented = {
         nixos = inputs.nixpkgs.lib.nixosSystem {
-          system = pkgs.stdenv.hostPlatform.system;
-          specialArgs = { inherit inputs myLib; };
-          modules = modulesFor "nixos";
+          inherit system;
+          modules = modulesFor "nixos" self.nixosModules;
         };
         home = inputs.home-manager.lib.homeManagerConfiguration {
-          inherit pkgs;
-          extraSpecialArgs = { inherit inputs myLib; };
-          modules = modulesFor "home" ++ [
+          pkgs = inputs.nixpkgs.legacyPackages.${system};
+          modules = modulesFor "home" self.homeModules ++ [
             {
               home = {
                 username = "reference";
@@ -258,31 +249,40 @@ in
           )
         ) optionReferences
       );
-      optionDocs =
-        linkedDeclarations:
-        pkgs.nixosOptionsDoc {
-          inherit options;
-          warningsAreErrors = true;
-          transformOptions =
-            option:
-            option
-            // {
-              declarations = map (
-                declaration:
-                let
-                  name = lib.removePrefix (toString self.outPath + "/") (toString declaration);
-                  url = "https://github.com/nix-forge/nix-conf/blob/main/" + name;
-                in
-                if linkedDeclarations then { inherit name url; } else url
-              ) option.declarations;
-            };
-        };
+      inherit
+        (
+          (pkgs.nixosOptionsDoc {
+            inherit options;
+            warningsAreErrors = true;
+            transformOptions = option: option // { declarations = [ ]; };
+          })
+        )
+        optionsJSON
+        ;
     in
     {
       packages.feature-catalog = pkgs.writeText "feature-catalog.json" (
         builtins.toJSON self.featureCatalog
       );
-      packages.feature-options = (optionDocs false).optionsJSON;
-      packages.feature-options-markdown = (optionDocs true).optionsCommonMark;
+      # What site/scripts/generate-content.ts turns into the reference pages.
+      packages.docs-data = pkgs.linkFarm "nix-conf-docs-data" {
+        "options.json" = "${optionsJSON}/share/doc/nixos/options.json";
+        "features.json" = pkgs.writeText "features.json" (
+          builtins.toJSON (
+            lib.zipListsWith (feature: reference: {
+              inherit (feature) name;
+              inherit (feature.optionReference) path;
+              inherit (reference) module;
+            }) documentedFeatures optionReferences
+          )
+        );
+        "modules.json" = pkgs.writeText "modules.json" (
+          builtins.toJSON {
+            home = builtins.attrNames self.homeModules;
+            nixos = builtins.attrNames self.nixosModules;
+            darwin = builtins.attrNames self.darwinModules;
+          }
+        );
+      };
     };
 }

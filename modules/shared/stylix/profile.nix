@@ -83,6 +83,29 @@ let
         ;
     };
 
+  themeOption =
+    lib: inputs: extra:
+    lib.mkOption (
+      {
+        type = lib.types.enum (themeNames inputs);
+        default = (themeDefinitions inputs).defaultName;
+        description = ''
+          Shared dark theme for Stylix and the native application integrations.
+          Available values are "catppuccin-mocha", "gruvbox-dark-medium",
+          "carbon-neon", and "carbon-neon-oled".
+        '';
+      }
+      // extra
+    );
+
+  paletteOption =
+    lib:
+    lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      readOnly = true;
+      description = "Semantic application colors derived from the selected Stylix scheme.";
+    };
+
   stylixShared =
     {
       inputs,
@@ -105,6 +128,14 @@ let
       fonts = fontCatalog.roles pkgs;
     };
   linuxShared = { pkgs, ... }: {
+    # Two sizes for the whole desktop. Interface text matches the shell and is
+    # close to the 13 points macOS uses; code and other text to read is larger.
+    fonts.sizes = {
+      applications = 10;
+      desktop = 10;
+      popups = 10;
+      terminal = 12;
+    };
     cursor = {
       package = pkgs.bibata-cursors;
       name = "Bibata-Modern-Classic";
@@ -131,21 +162,8 @@ in
       key = "nix-conf/stylix/profile/nixos";
       imports = [ inputs.stylix.nixosModules.default ];
 
-      options.appearance.theme = lib.mkOption {
-        type = lib.types.enum (themeNames inputs);
-        default = (themeDefinitions inputs).defaultName;
-        description = ''
-          Shared dark theme for Stylix and the native application integrations.
-          Available values are "catppuccin-mocha", "gruvbox-dark-medium",
-          "carbon-neon", and "carbon-neon-oled".
-        '';
-      };
-
-      options.appearance.palette = lib.mkOption {
-        type = lib.types.attrsOf lib.types.str;
-        readOnly = true;
-        description = "Semantic application colors derived from the selected Stylix scheme.";
-      };
+      options.appearance.theme = themeOption lib inputs { };
+      options.appearance.palette = paletteOption lib;
 
       config = {
         stylix = lib.mkMerge [
@@ -183,21 +201,8 @@ in
       key = "nix-conf/stylix/profile/darwin";
       imports = [ inputs.stylix.darwinModules.default ];
 
-      options.appearance.theme = lib.mkOption {
-        type = lib.types.enum (themeNames inputs);
-        default = (themeDefinitions inputs).defaultName;
-        description = ''
-          Shared dark theme for Stylix and the native application integrations.
-          Available values are "catppuccin-mocha", "gruvbox-dark-medium",
-          "carbon-neon", and "carbon-neon-oled".
-        '';
-      };
-
-      options.appearance.palette = lib.mkOption {
-        type = lib.types.attrsOf lib.types.str;
-        readOnly = true;
-        description = "Semantic application colors derived from the selected Stylix scheme.";
-      };
+      options.appearance.theme = themeOption lib inputs { };
+      options.appearance.palette = paletteOption lib;
 
       config.stylix = lib.mkMerge [
         (stylixShared {
@@ -230,17 +235,12 @@ in
     let
       inherit (pkgs.stdenv.hostPlatform) isLinux;
       usesGlobalPkgs = osConfig != null && (osConfig.home-manager.useGlobalPkgs or false);
-      fixes = import ../../../overlays/temporary { inherit inputs lib; };
     in
     {
       key = "nix-conf/stylix/profile/homeManager";
-      imports = [
-        inputs.stylix.homeModules.default
-        (fixes.apply "stylix-nvf" inputs.stylix)
-      ];
+      imports = [ inputs.stylix.homeModules.default ];
 
-      options.appearance.theme = lib.mkOption {
-        type = lib.types.enum (themeNames inputs);
+      options.appearance.theme = themeOption lib inputs {
         default =
           if osConfig != null then
             osConfig.appearance.theme or (themeDefinitions inputs).defaultName
@@ -252,12 +252,7 @@ in
           Attached Home Manager profiles inherit the host selection.
         '';
       };
-
-      options.appearance.palette = lib.mkOption {
-        type = lib.types.attrsOf lib.types.str;
-        readOnly = true;
-        description = "Semantic application colors derived from the selected Stylix scheme.";
-      };
+      options.appearance.palette = paletteOption lib;
 
       config = {
         stylix = lib.mkMerge [

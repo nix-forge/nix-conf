@@ -45,6 +45,12 @@
         "network.IDN_show_punycode" = true;
       }
       // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+        # Let Gecko use the compositor's fractional scale and choose the text
+        # antialiasing supported by each surface. Reset stale profile overrides.
+        "widget.wayland.fractional-scale.enabled" = true;
+        "layout.css.devPixelsPerPx" = "-1.0";
+        "gfx.webrender.quality.force-subpixel-aa-where-possible" = false;
+
         # The default limit of three stops before several script fonts in our
         # multilingual Fontconfig stack. Preserve the working desktop value
         # for fresh Zen and Firefox profiles as well.

@@ -358,7 +358,7 @@ impl Fetcher {
             return Ok(false);
         }
         let checksum = format!(
-            "{}",
+            "{:x}",
             base16ct::HexDisplay(&Sha256::digest(fs::read(&display)?))
         );
         let id = candidate["id"].as_str().ok_or("invalid id")?.to_owned();

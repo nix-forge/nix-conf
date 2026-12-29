@@ -21,13 +21,14 @@
         serifFamily = xml fonts.serif.name;
         monospaceFamily = xml fonts.monospace.name;
       };
-      aliasTools = (import ../../../flake/runtime-packages.nix { inherit pkgs; }).fontconfigAliasTools;
+      inherit (pkgs) buildPackages;
+      aliasTools = buildPackages.workstation-runtime.fontconfigAliasTools;
       aliasPolicy = pkgs.writeText "fontconfig-alias-policy.json" (
         builtins.toJSON (compatibility // { inherit fontDirectories; })
       );
-      privateUseFamilyAliases = myLib.writers.writeShellApplication { inherit pkgs; } {
+      privateUseFamilyAliases = myLib.writers.writeShellApplication { pkgs = buildPackages; } {
         name = "fontconfig-private-use-family-aliases";
-        runtimeInputs = [ pkgs.fontconfig ];
+        runtimeInputs = [ buildPackages.fontconfig ];
         inheritPath = false;
         text = ''
           exec ${lib.getExe aliasTools} ${aliasPolicy} "$@"
@@ -50,6 +51,20 @@
         privateUseFallbackFamily = xml compatibility.privateUseFallbackFamily;
         privateUseFamilyAliases = "${generatedPrivateUseFamilyAliases}/aliases.conf";
       };
+      # Put the region that matches the text's language ahead of the default one.
+      cjkLanguageRule = { style, language }: ''
+        <match target="pattern">
+          <test name="lang" compare="${language.compare}">
+            <string>${language.lang}</string>
+          </test>
+          <test name="family" compare="eq">
+            <string>Noto ${style} CJK ${catalog.cjk.defaultRegion}</string>
+          </test>
+          <edit name="family" mode="prepend" binding="same">
+            <string>Noto ${style} CJK ${language.region}</string>
+          </edit>
+        </match>
+      '';
       renderTemplate =
         name: src: replacements:
         pkgs.replaceVarsWith {
@@ -63,6 +78,20 @@
         privateUseFallback =
           renderTemplate "private-use-fallback.conf" ./private-use-fallback.conf.in
             privateUseFallbackReplacements;
+        cjkLanguage = pkgs.writeText "cjk-language.conf" ''
+          <?xml version="1.0"?>
+          <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+          <fontconfig>
+          <description>Prefer the regional CJK forms of the requested language.</description>
+          ${
+            lib.concatMapStrings cjkLanguageRule (
+              lib.cartesianProduct {
+                style = catalog.cjk.styles;
+                language = catalog.cjk.languages;
+              }
+            )
+          }</fontconfig>
+        '';
       };
     in
     rendered
@@ -75,6 +104,11 @@
         {
           name = "etc/fonts/conf.d/51-shared-private-use-fallback.conf";
           path = rendered.privateUseFallback;
+        }
+        {
+          # After 52-nixos-default-fonts.conf, whose families it reorders.
+          name = "etc/fonts/conf.d/53-shared-cjk-language.conf";
+          path = rendered.cjkLanguage;
         }
       ];
     };

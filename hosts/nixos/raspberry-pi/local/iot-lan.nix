@@ -1,7 +1,7 @@
-_:
+{ config, ... }:
 let
-  network = builtins.fromJSON (builtins.readFile ../../../shared/local/network.json);
-  interface = "eth0.${toString network.iotVlanId}";
+  inherit (config.site.network) iotVlanId;
+  interface = "eth0.${toString iotVlanId}";
 in
 {
   # Some IoT devices accept control only from their own subnet. This optional
@@ -12,7 +12,7 @@ in
       Name = interface;
       Kind = "vlan";
     };
-    vlanConfig.Id = network.iotVlanId;
+    vlanConfig.Id = iotVlanId;
   };
   systemd.network.networks."10-ethernet".networkConfig.VLAN = [ interface ];
   systemd.network.networks."20-iot" = {

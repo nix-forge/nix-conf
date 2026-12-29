@@ -1,10 +1,4 @@
-{
-  modules,
-  inputs,
-  lib,
-  ...
-}:
-{
+{ modules, root, ... }: {
   system = "aarch64-darwin";
   username = "ianmh";
   homeDirectory = "/Users/ianmh";
@@ -14,75 +8,22 @@
   # storage in the user profile.
   standalone = false;
 
-  secrets = {
-    publicKey = lib.removeSuffix "\n" (builtins.readFile ./local/nix-seal/identity.pub);
-  };
+  modules =
+    import ../shared/workstation.nix { inherit modules root; }
+    ++ (with modules; [
+      macos
+      macos-classic-mouse-scroll
+      macos-quiet-indicator
+      cli
+      shells
+      wm-rift
+      stylix-targets-firefox
 
-  nixpkgsArgs = (import ./local/package-policy.nix { }).lib.targetPackagePolicy inputs;
-
-  modules = with modules; [
-
-    ## Base
-    determinate
-    nix-settings
-    registry
-    cache
-    nixSeal
-
-    macos
-
-    fonts
-    desktop-optional-emoji-fonts
-    desktop-dictation
-    dev
-    xdg
-    cli
-
-    wm-rift
-    actual
-    ssh
-    services-ssh-forwards
-    dev-jj-identity
-
-    firefox
-    helium-browser
-    zen-browser
-    chrome
-
-    vscode
-    vscode-languages
-    vscode-languages-rust
-    vscode-ai
-    vscode-defaultvisual
-    neovim
-    neovim-defaulteditor
-
-    shells
-    keyboard-macos-shortcuts
-    terminals-ghostty
-    terminals-ghostty-defaultterminal
-    mpv
-    moonfin
-    feishin
-    vorssaint
-    linearmouse
-
-    stylix
-    stylix-targets-firefox
-    stylix-targets-zen-browser
-
-    discord
-    signal
-    zoom
-    microsoft-teams
-    spotify
-    notion
-    bitwarden
-    lightcraft
-    wootility
-
-    steam-darwin
-    prismlauncher
-  ];
-
+      actual
+      vorssaint
+      microsoft-teams
+      notion
+      wootility
+      steam-darwin
+    ]);
 }

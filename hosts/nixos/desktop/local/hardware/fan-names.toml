@@ -1,0 +1,6 @@
+# CoolerControl display names for the headers wired in fans.toml.
+[devices.7bfee7e15e0af819a1c74ac2f088d69197bdae5f361d2af4da2960c931be3cc7.channels]
+fan1 = { label = "Noctua radiator fans - CPU_FAN1" }
+fan2 = { label = "Liquid Freezer II pump - PUMP_FAN1 (no tach)" }
+fan3 = { label = "ARCTIC top exhaust - SYS_FAN1" }
+fan4 = { label = "Noctua front intakes - SYS_FAN2" }

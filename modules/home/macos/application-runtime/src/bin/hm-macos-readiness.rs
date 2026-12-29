@@ -203,7 +203,7 @@ fn canonical(value: &Value) -> Result<String> {
 }
 fn digest(value: &Value) -> Result<String> {
     Ok(format!(
-        "{}",
+        "{:x}",
         base16ct::HexDisplay(&Sha256::digest(canonical(value)?.as_bytes()))
     ))
 }

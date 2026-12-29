@@ -1,0 +1,309 @@
+/* The sidebar is glass: the window paints nothing, the pane paints the
+ * compositor's key once, and everything beside it is opaque. */
+.nautilus-window.background {
+  background-color: transparent;
+}
+
+.nautilus-window overlay-split-view > widget {
+  background-color: @view_bg_color;
+}
+
+.nautilus-window overlay-split-view > .sidebar-pane {
+  background-color: @glass_key;
+  box-shadow: none;
+  transition: none;
+}
+
+/* Collapsed, the sidebar floats over the files and has no wallpaper to show. */
+.nautilus-window overlay-split-view > .overlay-pane {
+  background-color: @sidebar_bg_color;
+}
+
+.nautilus-window taboverview > .overview {
+  background-color: @view_bg_color;
+}
+
+/* The content toolbar stays readable above the darker file canvas even as
+ * thumbnails scroll beneath it. */
+.nautilus-window
+  overlay-split-view:not(.collapsed)
+  > .content-pane
+  toolbarview
+  > .top-bar {
+  background-color: mix(@view_bg_color, @headerbar_fg_color, 0.075);
+  box-shadow: inset 0 -1px alpha(@headerbar_fg_color, 0.11);
+}
+
+/* The history buttons, the location menu and the search button sit too deep for
+ * the shared toolbar rules. */
+.nautilus-window headerbar stack > button.image-button,
+.nautilus-window headerbar .nautilus-pathbar > menubutton > button {
+  background: var(--fill);
+  border-radius: 999px;
+  color: var(--glyph);
+  filter: none;
+  opacity: 1;
+  box-shadow:
+    inset 0 1px var(--rim-top),
+    inset 0 -1px var(--rim-bottom),
+    inset 0 0 0 1px var(--rim-side);
+}
+
+.nautilus-window headerbar .toolbar-group {
+  background: var(--capsule);
+  border-radius: 999px;
+  box-shadow:
+    inset 0 1px var(--rim-top),
+    inset 0 -1px var(--rim-bottom),
+    inset 0 0 0 1px var(--rim-side);
+}
+
+.nautilus-window headerbar .toolbar-group > button,
+.nautilus-window headerbar .toolbar-group > menubutton > button {
+  background: var(--part);
+  border-radius: 999px;
+  color: var(--glyph);
+  filter: none;
+  box-shadow: none;
+}
+
+/* The location is the window's title: plain text, the folders above it dimmed. */
+.nautilus-window headerbar .nautilus-pathbar {
+  background: none;
+  box-shadow: none;
+}
+
+.nautilus-window headerbar .nautilus-pathbar > scrolledwindow undershoot {
+  background: none;
+  border: none;
+}
+
+.nautilus-window headerbar .nautilus-path-button {
+  margin: 5px 0;
+  padding: 0 7px;
+  border-radius: 7px;
+}
+
+.nautilus-window headerbar .nautilus-path-button.current-dir {
+  font-size: 11.5pt;
+  font-weight: 600;
+}
+
+.nautilus-window headerbar .nautilus-path-button.current-dir image {
+  opacity: 0.7;
+}
+
+/* Sidebar rows: compact, with a neutral selection, accent icons, and all grey
+ * when the window is not focused. */
+.nautilus-window .navigation-sidebar {
+  padding: 4px 10px 10px;
+}
+
+.nautilus-window .navigation-sidebar row {
+  min-height: 30px;
+  margin: 0;
+  padding: 0;
+  border-radius: 8px;
+}
+
+.nautilus-window .navigation-sidebar .sidebar-revealer {
+  padding: 0 9px;
+}
+
+.nautilus-window .navigation-sidebar row:not(:backdrop) image {
+  color: @accent_color;
+}
+
+.nautilus-window .navigation-sidebar row:selected {
+  background-color: alpha(white, 0.13);
+  box-shadow: none;
+}
+
+.nautilus-window .navigation-sidebar row:selected label {
+  font-weight: 600;
+}
+
+.nautilus-window .navigation-sidebar row:backdrop {
+  color: alpha(@sidebar_fg_color, 0.55);
+}
+
+.nautilus-window .navigation-sidebar row:selected:backdrop {
+  background-color: alpha(white, 0.06);
+}
+
+.nautilus-window .navigation-sidebar .section-heading {
+  margin: 14px 9px 4px;
+  font-size: 8.5pt;
+  font-weight: 600;
+  color: alpha(@sidebar_fg_color, 0.55);
+}
+
+.nautilus-window .navigation-sidebar .section-heading:backdrop {
+  color: alpha(@sidebar_fg_color, 0.4);
+}
+
+/* Selecting a file puts a soft plate behind its icon and an accent plate behind
+ * its name. The application gives selections a grey accent of its own. */
+.nautilus-grid-view gridview {
+  padding: 14px 18px 24px;
+  border-spacing: 10px 6px;
+}
+
+.nautilus-grid-view gridview > child,
+.nautilus-grid-view gridview > child.activatable:hover,
+.nautilus-grid-view gridview > child.activatable:active,
+.nautilus-grid-view gridview > child:selected {
+  background: none;
+}
+
+.nautilus-grid-view .nautilus-view-cell {
+  border-spacing: 5px;
+}
+
+/* The cell gives the icon its bare size. The margin takes back what the plate adds;
+ * without it the icon is pushed out of the cell. */
+.nautilus-grid-view .nautilus-image {
+  margin: -4px;
+  padding: 4px;
+  border-radius: 9px;
+}
+
+.nautilus-grid-view child:selected .nautilus-image {
+  background-color: alpha(@view_fg_color, 0.14);
+}
+
+/* The chequered ground of a transparent picture ends with the picture; the ring
+ * round it is the plate. */
+.nautilus-grid-view .nautilus-image.file-thumbnail {
+  background-clip: content-box;
+  box-shadow: none;
+}
+
+.nautilus-grid-view child:selected .nautilus-image.file-thumbnail {
+  box-shadow: inset 0 0 0 4px mix(@view_bg_color, @view_fg_color, 0.14);
+}
+
+.nautilus-grid-view .icon-ui-labels-box > label:first-child {
+  padding: 1px 6px;
+  border-radius: 5px;
+}
+
+.nautilus-grid-view child:hover .icon-ui-labels-box > label:first-child {
+  background-color: alpha(@view_fg_color, 0.08);
+}
+
+.nautilus-grid-view child:selected .icon-ui-labels-box > label:first-child {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+
+.nautilus-grid-view
+  child:selected:backdrop
+  .icon-ui-labels-box
+  > label:first-child {
+  background-color: alpha(@view_fg_color, 0.2);
+  color: @view_fg_color;
+}
+
+/* List: rows without gaps, every second one shaded, the selection in the accent. */
+.nautilus-list-view columnview > listview,
+.nautilus-list-view.compact columnview > listview {
+  padding-top: 6px;
+  border-spacing: 0;
+}
+
+.nautilus-list-view columnview {
+  padding-left: 14px;
+  padding-right: 14px;
+}
+
+.nautilus-list-view columnview > listview {
+  margin-left: -14px;
+  margin-right: -14px;
+}
+
+.nautilus-list-view columnview > listview > row {
+  margin-left: 14px;
+  margin-right: 14px;
+  border-radius: 7px;
+}
+
+.nautilus-list-view columnview > listview > row.alternate {
+  background-color: alpha(@view_fg_color, 0.055);
+}
+
+.nautilus-list-view columnview > listview > row.activatable:hover {
+  background-color: alpha(@view_fg_color, 0.1);
+}
+
+.nautilus-list-view columnview > listview > row.activatable:selected {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+
+.nautilus-list-view columnview > listview > row.activatable:selected:backdrop {
+  background-color: alpha(@view_fg_color, 0.16);
+  color: @view_fg_color;
+}
+
+.nautilus-list-view .nautilus-view-cell {
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+
+.nautilus-list-view columnview > header > button {
+  min-height: 0;
+  padding-top: 5px;
+  padding-bottom: 5px;
+  font-size: 9pt;
+  font-weight: 500;
+}
+
+.nautilus-list-view columnview > header > button label,
+.nautilus-list-view columnview > header > button sort-indicator {
+  opacity: 1;
+  color: alpha(@view_fg_color, 0.62);
+}
+
+.nautilus-list-view row:selected .dim-label {
+  opacity: 0.8;
+}
+
+/* An empty star in every row is noise; it appears with the pointer or the focus. */
+.nautilus-list-view row:not(:hover) button.star:not(.starred):not(:focus) {
+  opacity: 0;
+}
+
+.nautilus-list-view columnview > header {
+  border-bottom: 1px solid alpha(@view_fg_color, 0.1);
+}
+
+/* Status of the selection, a quiet capsule over the files. */
+.nautilus-window .floating-bar {
+  margin: 8px;
+  padding: 4px 12px;
+  background-color: mix(@view_bg_color, @view_fg_color, 0.15);
+  border-radius: 999px;
+  box-shadow: none;
+  font-size: 9pt;
+}
+
+/* Empty folders and searches without a match: a quiet symbol, a calm sentence. */
+.nautilus-window
+  statuspage
+  > scrolledwindow
+  > viewport
+  > box
+  > clamp
+  > box
+  > .icon {
+  margin-bottom: 14px;
+  -gtk-icon-size: 64px;
+  opacity: 0.45;
+}
+
+.nautilus-window statuspage .title {
+  font-size: 14pt;
+  font-weight: 600;
+  color: alpha(@view_fg_color, 0.7);
+}

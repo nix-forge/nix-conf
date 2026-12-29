@@ -70,10 +70,21 @@ let
     "init"
     "bash"
   ];
-  direnvInit = mkBashInit "direnv" config.programs.direnv.package [
-    "hook"
-    "bash"
-  ];
+  # ble.sh reads keys itself while hooks run before a prompt, so Enter cannot
+  # answer a question there and the shell appears to hang. Give direnv no input:
+  # Nix then ignores untrusted flake settings with a warning. A question can
+  # still be answered with `direnv exec DIRECTORY true`.
+  direnvInit =
+    pkgs.runCommandLocal "direnv-bash-init-without-input"
+      {
+        source = mkBashInit "direnv" config.programs.direnv.package [
+          "hook"
+          "bash"
+        ];
+      }
+      ''
+        substitute "$source" "$out" --replace-fail ' export bash)' ' export bash </dev/null)'
+      '';
 
   render = myLib.templates.renderText;
   init =
@@ -137,70 +148,78 @@ let
   });
 in
 {
-  home.packages = [ pkgs.blesh ];
+  options.programs.bash.blesh.enable = lib.mkOption {
+    type = lib.types.bool;
+    default = true;
+    description = "Replace Readline with ble.sh in interactive Bash sessions when programs.bash is enabled.";
+  };
 
-  # Keep the user-visible XDG file while passing the immutable source directly
-  # to ble.sh. A stale ~/.blerc cannot shadow the declarative configuration.
-  xdg.configFile."blesh/init.sh".source = bleshRc;
+  config = lib.mkIf (config.programs.bash.enable && config.programs.bash.blesh.enable) {
+    home.packages = [ pkgs.blesh ];
 
-  programs = {
-    bash.initExtra = lib.mkMerge [
-      # VS Code's Copilot-only shell returns at order 10. Every normal shell
-      # reaches this early source before bash-completion at order 100.
-      (lib.mkOrder 50 (checkedShellText {
-        name = "blesh-init";
-        text =
-          render
-            {
-              name = "blesh-init.sh.in";
-              text = ''
-                # shellcheck shell=bash
-                # The pinned application owns the sourced integration.
-                # shellcheck source=/dev/null
-                builtin source -- @blesh@ --attach=none --rcfile @rcFile@
-              '';
-            }
-            {
-              blesh = lib.escapeShellArg "${pkgs.blesh}/share/blesh/ble.sh";
-              rcFile = lib.escapeShellArg (toString bleshRc);
-            };
-      }))
+    # Keep the user-visible XDG file while passing the immutable source directly
+    # to ble.sh. A stale ~/.blerc cannot shadow the declarative configuration.
+    xdg.configFile."blesh/init.sh".source = bleshRc;
 
-      # Carapace emits a large completion table. ble.sh can parse the static
-      # result while idle without delaying the first prompt.
-      (lib.mkIf config.programs.carapace.enable (lib.mkOrder 500 (init "carapace" carapaceInit)))
+    programs = {
+      bash.initExtra = lib.mkMerge [
+        # VS Code's Copilot-only shell returns at order 10. Every normal shell
+        # reaches this early source before bash-completion at order 100.
+        (lib.mkOrder 50 (checkedShellText {
+          name = "blesh-init";
+          text =
+            render
+              {
+                name = "blesh-init.sh.in";
+                text = ''
+                  # shellcheck shell=bash
+                  # The pinned application owns the sourced integration.
+                  # shellcheck source=/dev/null
+                  builtin source -- @blesh@ --attach=none --rcfile @rcFile@
+                '';
+              }
+              {
+                blesh = lib.escapeShellArg "${pkgs.blesh}/share/blesh/ble.sh";
+                rcFile = lib.escapeShellArg (toString bleshRc);
+              };
+        }))
 
-      # Atuin must see ble.sh before initialization. The temporary variable
-      # prevents its generated fallback copy of bash-preexec from loading.
-      (lib.mkIf config.programs.atuin.enable (lib.mkOrder 600 (init "atuin" atuinInit)))
+        # Carapace emits a large completion table. ble.sh can parse the static
+        # result while idle without delaying the first prompt.
+        (lib.mkIf config.programs.carapace.enable (lib.mkOrder 500 (init "carapace" carapaceInit)))
 
-      (lib.mkIf config.programs.starship.enable (lib.mkOrder 1700 (init "starship" starshipInit)))
+        # Atuin must see ble.sh before initialization. The temporary variable
+        # prevents its generated fallback copy of bash-preexec from loading.
+        (lib.mkIf config.programs.atuin.enable (lib.mkOrder 600 (init "atuin" atuinInit)))
 
-      # Initialize zoxide before attachment, then let its ble.sh adapter advise
-      # completion and directory-changing functions.
-      (lib.mkIf config.programs.zoxide.enable (lib.mkOrder 1800 (init "zoxide" zoxideInit)))
+        (lib.mkIf config.programs.starship.enable (lib.mkOrder 1700 (init "starship" starshipInit)))
 
-      # direnv asks to run after other prompt-changing integrations.
-      (lib.mkIf config.programs.direnv.enable (lib.mkOrder 1900 (init "direnv" direnvInit)))
+        # Initialize zoxide before attachment, then let its ble.sh adapter advise
+        # completion and directory-changing functions.
+        (lib.mkIf config.programs.zoxide.enable (lib.mkOrder 1800 (init "zoxide" zoxideInit)))
 
-      # Nothing that registers prompt, history, directory, or editing hooks may
-      # appear after this attachment point.
-      (lib.mkOrder 3000 (checkedShellText {
-        name = "blesh-attach";
-        text = ''
-          [[ ! ''${BLE_VERSION-} ]] || ble-attach
-        '';
-      }))
-    ];
+        # direnv asks to run after other prompt-changing integrations.
+        (lib.mkIf config.programs.direnv.enable (lib.mkOrder 1900 (init "direnv" direnvInit)))
 
-    # This module owns Bash integration for ble-sensitive programs. Their
-    # generic Home Manager fragments remain enabled for every other shell.
-    atuin.enableBashIntegration = lib.mkIf config.programs.atuin.enable (lib.mkForce false);
-    carapace.enableBashIntegration = lib.mkIf config.programs.carapace.enable (lib.mkForce false);
-    direnv.enableBashIntegration = lib.mkIf config.programs.direnv.enable (lib.mkForce false);
-    fzf.enableBashIntegration = lib.mkIf config.programs.fzf.enable (lib.mkForce false);
-    starship.enableBashIntegration = lib.mkIf config.programs.starship.enable (lib.mkForce false);
-    television.enableBashIntegration = lib.mkIf config.programs.television.enable (lib.mkForce false);
-    zoxide.enableBashIntegration = lib.mkIf config.programs.zoxide.enable (lib.mkForce false);
+        # Nothing that registers prompt, history, directory, or editing hooks may
+        # appear after this attachment point.
+        (lib.mkOrder 3000 (checkedShellText {
+          name = "blesh-attach";
+          text = ''
+            [[ ! ''${BLE_VERSION-} ]] || ble-attach
+          '';
+        }))
+      ];
+
+      # This module owns Bash integration for ble-sensitive programs. Their
+      # generic Home Manager fragments remain enabled for every other shell.
+      atuin.enableBashIntegration = lib.mkIf config.programs.atuin.enable (lib.mkForce false);
+      carapace.enableBashIntegration = lib.mkIf config.programs.carapace.enable (lib.mkForce false);
+      direnv.enableBashIntegration = lib.mkIf config.programs.direnv.enable (lib.mkForce false);
+      fzf.enableBashIntegration = lib.mkIf config.programs.fzf.enable (lib.mkForce false);
+      starship.enableBashIntegration = lib.mkIf config.programs.starship.enable (lib.mkForce false);
+      television.enableBashIntegration = lib.mkIf config.programs.television.enable (lib.mkForce false);
+      zoxide.enableBashIntegration = lib.mkIf config.programs.zoxide.enable (lib.mkForce false);
+    };
   };
 }

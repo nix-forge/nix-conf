@@ -9,22 +9,30 @@ let
   url = "https://pdf.${config.homelab.operations.lanHttps.domain}";
 in
 {
-  nixSeal.secrets.homelab-stirling-admin-password.phase = "services";
-  nixSeal.secrets.homelab-stirling-admin-username = {
-    phase = "services";
-  };
+  nixSeal.secrets.homelab-stirling-admin-password = { };
+  nixSeal.secrets.homelab-stirling-admin-username = { };
   nixSeal.templates.homelab-stirling-admin-env = {
     content = ''
       SECURITY_INITIALLOGIN_USERNAME={{nix-seal:homelab-stirling-admin-username}}
       SECURITY_INITIALLOGIN_PASSWORD={{nix-seal:homelab-stirling-admin-password}}
     '';
-    phase = "services";
+    restartUnits = [ "stirling-pdf.service" ];
   };
 
   services.stirling-pdf = {
     enable = true;
     package = pkgs.stirling-pdf;
     environmentFiles = [ config.nixSeal.templates.homelab-stirling-admin-env.path ];
+    jvm = {
+      idleCollectionIntervalSeconds = 300;
+      idleCollectionLoadThreshold = 4;
+      extraOptions = lib.concatStringsSep " " [
+        "-Xms64m"
+        "-Xmx1536m"
+        # These upstream classes log search terms, matching text or filenames.
+        "-Dlogging.level.stirling.software.SPDF.controller.api.security=OFF"
+      ];
+    };
     environment = {
       SERVER_ADDRESS = "127.0.0.1";
       SERVER_PORT = port;
@@ -42,28 +50,14 @@ in
       AIENGINE_CLOUDDOCUMENTINDEXING = false;
       SPRINGDOC_API_DOCS_ENABLED = false;
       SPRINGDOC_SWAGGER_UI_ENABLED = false;
-      JAVA_TOOL_OPTIONS = lib.concatStringsSep " " (
-        (config.lib.desktopJavaMemory.flags "stirling-pdf")
-        ++ [
-          "-Xmx1536m"
-          # systemd mounts DynamicUser state/cache directories noexec. PDFium's
-          # verified native cache must live on the private executable runtime mount.
-          "-Djpdfium.native.cacheDir=/run/stirling-pdf/jpdfium"
-          # These upstream classes log search terms, matching text or filenames.
-          "-Dlogging.level.stirling.software.SPDF.controller.api.security=OFF"
-        ]
-      );
     };
   };
 
   systemd.services = {
     stirling-pdf = {
-      requires = [ "nix-seal-activate.service" ];
-      after = [ "nix-seal-activate.service" ];
+      requires = [ "nix-seal.service" ];
+      after = [ "nix-seal.service" ];
       serviceConfig = {
-        StateDirectoryMode = "0700";
-        RuntimeDirectoryMode = "0700";
-        PrivateTmp = true;
         ProtectSystem = "strict";
         Restart = "on-failure";
         RestartSec = 10;

@@ -36,8 +36,8 @@ in
   ];
 
   systemd.services.scrypted-plugins = {
-    after = [ "nix-seal-activate.service" ];
-    requires = [ "nix-seal-activate.service" ];
+    after = [ "nix-seal.service" ];
+    requires = [ "nix-seal.service" ];
   };
   assertions = [
     {

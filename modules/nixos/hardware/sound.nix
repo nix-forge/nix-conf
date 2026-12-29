@@ -32,6 +32,27 @@
   # opt in to narrowly scoped PAM limits locally.
   security.rtkit.enable = lib.mkDefault config.services.pipewire.enable;
 
+  # A lingering user manager can start PipeWire before ordinary login. Order
+  # the broker before those managers as well as before systemd-user-sessions.
+  systemd.services =
+    lib.mkIf
+      (
+        config.services.pipewire.enable
+        && !config.services.pipewire.systemWide
+        && config.security.rtkit.enable
+        && lib.any (user: user.linger == true) (lib.attrValues config.users.users)
+      )
+      {
+        rtkit-daemon = {
+          wantedBy = [ "multi-user.target" ];
+          before = [ "systemd-user-sessions.service" ];
+        };
+        "user@" = {
+          wants = [ "rtkit-daemon.service" ];
+          after = [ "rtkit-daemon.service" ];
+        };
+      };
+
   # PipeWire owns the PulseAudio protocol socket. Do not implicitly enable the
   # legacy PulseAudio daemon when a host intentionally disables PipeWire; that
   # is an explicit host policy decision.

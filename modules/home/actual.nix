@@ -7,6 +7,7 @@
 }:
 let
   writeBashTemplate = myLib.writers.writeBashTemplate { inherit pkgs; };
+  writeShellScript = myLib.writers.writeShellScript { inherit pkgs; };
   inherit (pkgs.stdenv.hostPlatform) isDarwin isLinux;
   systemdUtils = import (pkgs.path + "/nixos/lib/utils.nix") {
     inherit lib pkgs;
@@ -14,8 +15,6 @@ let
   };
 
   cfg = config.services.actual;
-  configDir = "${config.xdg.configHome}/actual";
-  configFile = "${configDir}/config.json";
   stateDir = "${config.xdg.stateHome}/actual";
   serverFiles = "${cfg.dataDir}/server-files";
   userFiles = "${cfg.dataDir}/user-files";
@@ -40,7 +39,18 @@ let
     trustedAuthProxies = [ ];
   };
 
-  generatedConfig = pkgs.writeText "actual-config.json" (builtins.toJSON actualConfig);
+  generatedConfig = (pkgs.formats.json { }).generate "actual-config.json" actualConfig;
+  serverCommand = [
+    (lib.getExe' cfg.package "actual-server")
+    "--config"
+    generatedConfig
+  ];
+  privateDirectories = lib.escapeShellArgs [
+    stateDir
+    cfg.dataDir
+    serverFiles
+    userFiles
+  ];
 
   actualOpen = writeBashTemplate {
     name = "actual-open";
@@ -59,30 +69,23 @@ let
     };
   };
 
-  actualSetup = writeBashTemplate {
-    name = "actual-setup.sh";
-    text = ''
-      # shellcheck shell=sh
-      set -eu
+  prepareDirectories = writeShellScript "actual-prepare-directories" ''
+    set -eu
+    umask 0077
+    ${lib.getExe' pkgs.coreutils "mkdir"} -p -- ${privateDirectories}
+    ${lib.getExe' pkgs.coreutils "chmod"} 700 -- ${privateDirectories}
+  '';
 
-      umask 0077
-      @mkdir@ -p @configDir@ @stateDir@ @dataDir@ @serverFiles@ @userFiles@
-      @chmod@ 700 @configDir@ @stateDir@ @dataDir@ @serverFiles@ @userFiles@
-      @install@ -m 600 @generatedConfig@ @configFile@
-    '';
-    replacements = {
-      mkdir = lib.getExe' pkgs.coreutils "mkdir";
-      chmod = lib.getExe' pkgs.coreutils "chmod";
-      install = lib.getExe' pkgs.coreutils "install";
-      configDir = lib.escapeShellArg configDir;
-      stateDir = lib.escapeShellArg stateDir;
-      dataDir = lib.escapeShellArg cfg.dataDir;
-      serverFiles = lib.escapeShellArg serverFiles;
-      userFiles = lib.escapeShellArg userFiles;
-      generatedConfig = lib.escapeShellArg generatedConfig;
-      configFile = lib.escapeShellArg configFile;
-    };
-  };
+  # launchd opens its log paths before starting the program. Open the logs
+  # after the launcher has prepared their parent.
+  launchActual = writeShellScript "actual-launch" ''
+    set -eu
+    umask 0077
+    ${prepareDirectories}
+    exec ${lib.escapeShellArgs serverCommand} \
+      >>${lib.escapeShellArg "${stateDir}/launchd.out.log"} \
+      2>>${lib.escapeShellArg "${stateDir}/launchd.err.log"}
+  '';
 in
 {
   options.services.actual = {
@@ -156,12 +159,8 @@ in
         actualOpen
       ];
 
-      activation.actualSetup = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-        run ${lib.getExe pkgs.bash} ${actualSetup}
-      '';
-
       activation.actualOpen = lib.mkIf cfg.openOnActivation (
-        lib.hm.dag.entryAfter [ "actualSetup" ] ''
+        lib.hm.dag.entryAfter [ "writeBoundary" ] ''
           run ${actualOpen}/bin/actual-open >/dev/null 2>&1 || true
         ''
       );
@@ -171,12 +170,8 @@ in
     systemd.user.services.actual = lib.mkIf isLinux {
       Unit.Description = "Actual Budget local server";
       Service = {
-        ExecStartPre = "${lib.getExe pkgs.bash} ${actualSetup}";
-        ExecStart = systemdUtils.escapeSystemdExecArgs [
-          (lib.getExe' cfg.package "actual-server")
-          "--config"
-          configFile
-        ];
+        ExecStartPre = toString prepareDirectories;
+        ExecStart = systemdUtils.escapeSystemdExecArgs serverCommand;
         Environment = [ "NODE_ENV=production" ];
         Restart = "on-failure";
         RestartSec = 5;
@@ -190,16 +185,10 @@ in
       domain = lib.mkDefault "user";
       config = {
         Label = "dev.user.actual";
-        ProgramArguments = [
-          "${cfg.package}/bin/actual-server"
-          "--config"
-          configFile
-        ];
+        ProgramArguments = [ (toString launchActual) ];
         RunAtLoad = true;
         KeepAlive = true;
         ProcessType = "Background";
-        StandardOutPath = "${stateDir}/launchd.out.log";
-        StandardErrorPath = "${stateDir}/launchd.err.log";
         EnvironmentVariables = {
           NODE_ENV = "production";
         };

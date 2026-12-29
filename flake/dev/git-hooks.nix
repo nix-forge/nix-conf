@@ -8,10 +8,7 @@
       ...
     }:
     let
-      javascriptTools = import ./javascript-tools.nix {
-        inherit myLib;
-        pkgs = pkgs.buildPackages;
-      };
+      submodules = import ./.submodules.nix;
       stylesheetLint = myLib.writers.writeShellApplication { pkgs = pkgs.buildPackages; } {
         name = "stylesheet-lint";
         runtimeInputs = [
@@ -19,9 +16,12 @@
           pkgs.buildPackages.stylelint
         ];
         text = ''
-          mapfile -d "" -t stylesheets < <(git ls-files -z -- '*.css')
+          # The hermetic check has submodule files in the same repository.
+          mapfile -d "" -t stylesheets < <(
+            git ls-files -z -- '*.css' ${lib.escapeShellArgs (map (path: ":!${path}/") submodules)}
+          )
           if ((''${#stylesheets[@]} > 0)); then
-            stylelint --config .stylelintrc.json --max-warnings 0 "''${stylesheets[@]}"
+            stylelint --config .config/stylelint.json --config-basedir . --max-warnings 0 "''${stylesheets[@]}"
           fi
         '';
       };
@@ -30,12 +30,7 @@
       pre-commit = {
         check.enable = true;
         settings = {
-          excludes = [
-            "^nix-config-framework/"
-            "^nix-homelab/"
-            "^nix-seal/"
-            "^pkgs/"
-          ];
+          excludes = map (path: "^${path}/") submodules;
           # A path flake includes a linked worktree's `.git` pointer.  The check
           # creates its own isolated repository, so carrying that pointer into
           # the sandbox makes Git escape to a non-existent external gitdir.
@@ -60,59 +55,46 @@
               files = "^\\.github/workflows/.*\\.ya?ml$";
               after = [ "treefmt" ];
             };
-            oxlint = {
-              enable = true;
-              name = "TypeScript and Oxlint";
-              entry = lib.getExe javascriptTools;
-              language = "system";
-              files = "(\\.[cm]?[jt]sx?$|(^|/)(tsconfig|projects|\\.oxlintrc|package(-lock)?)\\.json$)";
-              pass_filenames = false;
-              after = [ "treefmt" ];
-            };
             stylelint = {
               enable = true;
               name = "Stylelint";
               entry = lib.getExe stylesheetLint;
               language = "system";
               extraPackages = [ stylesheetLint ];
-              files = "(^\\.stylelintrc\\.json$|\\.css$)";
+              files = "(^\\.config/stylelint\\.json$|\\.css$)";
               pass_filenames = false;
               after = [ "treefmt" ];
             };
             swift-format = {
               enable = true;
               name = "Swift format lint";
-              entry = "${lib.getExe pkgs.buildPackages.swift-format} lint --configuration .swift-format --parallel --recursive --strict modules";
+              entry = "${lib.getExe pkgs.buildPackages.swift-format} lint --configuration modules/.swift-format --parallel --recursive --strict modules";
               language = "system";
               extraPackages = [ pkgs.buildPackages.swift-format ];
-              files = "(^\\.swift-format$|\\.swift$)";
+              files = "(^modules/\\.swift-format$|\\.swift$)";
               pass_filenames = false;
               after = [ "treefmt" ];
             };
             luacheck = {
               enable = true;
               name = "Lua analysis";
-              entry = "${lib.getExe pkgs.buildPackages.luaPackages.luacheck} --config .luacheckrc modules";
+              entry = "${lib.getExe pkgs.buildPackages.luaPackages.luacheck} --config .config/luacheckrc modules";
               language = "system";
-              files = "(^\\.luacheckrc$|\\.lua$)";
+              files = "(^\\.config/luacheckrc$|\\.lua$)";
               pass_filenames = false;
               after = [ "treefmt" ];
             };
             end-of-file-fixer = {
               enable = true;
               after = [ "treefmt" ];
-              excludes = [
-                "\\.age$"
-                "^docs/assets/hyprland-upstream-local-20260907/"
-              ];
+              excludes = [ "\\.(age|cms)$" ];
             };
             trim-trailing-whitespace = {
               enable = true;
               after = [ "treefmt" ];
               # Unified diff context includes significant trailing spaces.
               excludes = [
-                "\\.age$"
-                "^docs/assets/hyprland-upstream-local-20260907/"
+                "\\.(age|cms)$"
                 "\\.patch$"
               ];
             };
@@ -120,30 +102,28 @@
               enable = true;
               args = [ "--fix=lf" ];
               after = [ "treefmt" ];
-              excludes = [
-                "\\.age$"
-                "^docs/assets/hyprland-upstream-local-20260907/"
-              ];
+              excludes = [ "\\.(age|cms)$" ];
             };
 
             check-merge-conflicts.enable = true;
             check-symlinks.enable = true;
 
-            detect-private-keys.enable = true;
+            detect-private-keys = {
+              enable = true;
+              # nix-seal's recovery keys, which are useless without the recovery
+              # code. The code is not in the repository, and recovery needs both.
+              excludes = [ "^secrets/[^/]+/keys/recovery\\.key\\.pem$" ];
+            };
 
             check-case-conflicts.enable = true;
             check-added-large-files = {
               enable = true;
-              # The before screenshot is 1.1 MB and documents the rendering defect.
-              excludes = [ "^docs/assets/zen-webfonts/before\\.png$" ];
             };
             check-executables-have-shebangs.enable = true;
             check-shebang-scripts-are-executable = {
               enable = true;
               # Rust inner attributes start with `#![` and are not script shebangs.
               excludes = [
-                # Interpreter placeholders are resolved before execution.
-                ".*\\.(sh|py)\\.in$"
                 ".*\\.rs$"
                 # The framework and package catalog own their hook configuration.
                 "^nix-config-framework/"
@@ -154,17 +134,12 @@
 
             editorconfig-checker = {
               enable = true;
-              excludes = [
-                "\\.age$"
-                "^docs/assets/hyprland-upstream-local-20260907/"
-                "^nix-config-framework/"
-                "^pkgs/"
-              ];
+              excludes = [ "\\.(age|cms|sig)$" ];
             };
             typos = {
               enable = true;
               # The upstream hook's generated empty [default] table overrides configPath.
-              entry = "${lib.getExe pkgs.buildPackages.typos} --config .typos.toml --force-exclude";
+              entry = "${lib.getExe pkgs.buildPackages.typos} --config .config/typos.toml --force-exclude";
             };
             zizmor = {
               enable = true;

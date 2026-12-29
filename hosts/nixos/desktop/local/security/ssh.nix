@@ -1,11 +1,15 @@
-{ lib, ... }: {
-  # This is the MacBook host key already used by its nix-seal identity.
-  # Keep a stable alias so a DHCP address change cannot bypass key checking.
+{ config, lib, ... }: {
+  programs.ssh.extraConfig = ''
+    Host macbook macbook-pro-m4 ${config.site.network.raspberryPi.serverAddress}
+      KexAlgorithms ${config.site.network.sshKeyExchange}
+    Host *
+  '';
+
+  # Keep the SSH host pin independent of the MacBook's nix-seal recipient.
+  # The stable alias preserves verification across DHCP address changes.
   programs.ssh.knownHosts.macbook = {
     hostNames = [ "macbook" ];
-    publicKey = lib.removeSuffix "\n" (
-      builtins.readFile ../../../../darwin/macbook-pro-m4/local/nix-seal/identity.pub
-    );
+    publicKey = lib.removeSuffix "\n" (builtins.readFile config.site.keys.macbook.host);
   };
 
   # This physical desktop is administered from trusted private networks only.
@@ -17,16 +21,17 @@
     startWhenNeeded = false;
 
     settings = {
+      KexAlgorithms = [ config.site.network.sshKeyExchange ];
       AllowUsers = [
-        "ianmh"
+        config.system.primaryUser
         "root"
       ];
 
-      # deploy-rs activates this NixOS host through a restricted root public
+      # NH activates this NixOS host through a restricted root public
       # key.  `prohibit-password` keeps that non-interactive recovery path
       # available while rejecting root password and keyboard-interactive login.
       # The root key itself carries OpenSSH's `restrict` option; normal human
-      # administration uses the `ianmh` account.
+      # administration uses the primary account.
       PermitRootLogin = "prohibit-password";
 
       # This workstation is administered by one person, not a shared NAT.
@@ -34,5 +39,13 @@
       # for a multi-user server behind a single source address.
       PerSourceMaxStartups = 3;
     };
+  };
+
+  services.sshPostQuantum = {
+    enable = true;
+    port = config.site.network.postQuantumSshPort;
+    authorizedKeys.root = [
+      "restrict ${lib.removeSuffix "\n" (builtins.readFile config.site.keys.macbook.desktopDeployMlDsa)}"
+    ];
   };
 }

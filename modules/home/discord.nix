@@ -1,16 +1,21 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 let
-  inherit (pkgs.stdenv.hostPlatform) isLinux;
+  inherit (pkgs.stdenv.hostPlatform) isDarwin isLinux;
+  mkDefaults = import ./.mk-defaults.nix lib;
 in
 {
+  imports = [ ./macos/applications.nix ];
+
+  macos.applications.commands.vesktop = lib.mkIf isDarwin { bundle = "Vesktop.app"; };
+
   programs.vesktop = {
-    enable = true;
+    enable = lib.mkDefault true;
     vencord = {
-      useSystem = true;
+      useSystem = lib.mkDefault true;
       settings = { };
     };
 
-    settings = {
+    settings = mkDefaults {
       discordBranch = "stable";
       tray = isLinux;
       minimizeToTray = isLinux;

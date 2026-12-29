@@ -1,8 +1,18 @@
 let
-  settings = {
-    eval-cores = 0;
+  settings = lib: {
+    eval-cores = lib.mkDefault 0;
     lazy-trees = true;
   };
+
+  # The repaired Determinate build. A package set with this flake's overlays
+  # already carries it as `nix`; other consumers need it built here, or the
+  # assignment below would silently select stock Nix.
+  determinateNix =
+    inputs: pkgs:
+    if pkgs.nixconfModulePackages or false then
+      pkgs.nix
+    else
+      (import ../../overlays/permanent/determinate.nix { inherit inputs; } pkgs pkgs).nix;
 in
 {
   nixos =
@@ -22,7 +32,10 @@ in
       };
       config = {
         determinate.enable = true;
-        nix = { inherit settings; };
+        nix = {
+          settings = settings lib;
+          package = lib.mkForce (determinateNix inputs pkgs);
+        };
         environment.etc."determinate/config.json".text = builtins.toJSON (
           lib.recursiveUpdate { garbageCollector.strategy = "automatic"; } config.nix.determinateNixdSettings
         );
@@ -57,7 +70,7 @@ in
           garbageCollector.strategy = "automatic";
         };
 
-        customSettings = settings;
+        customSettings = settings lib;
       };
 
       # Determinate Nixd owns the Nix daemon and its socket on Darwin.  The
@@ -100,11 +113,11 @@ in
       # Determinate owns Darwin's Nix configuration and leaves HM's package
       # null. Do not ask Home Manager to generate a second nix.conf without
       # a corresponding package; the host's customSettings remain authoritative.
-      nix.enable = lib.mkIf isDarwin false;
-
-      # Workaround: Disable HM manual to suppress Determinate Nix warning
-      # about options.json referencing store paths without proper context.
-      # Upstream issue: https://github.com/nix-community/home-manager/issues/7935
-      manual.manpages.enable = false;
+      nix = {
+        enable = lib.mkIf isDarwin false;
+        # Determinate's null conflicts with the host's Nix, which Home Manager
+        # assigns to an attached home at the same priority.
+        package = lib.mkForce null;
+      };
     };
 }

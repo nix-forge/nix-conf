@@ -1,0 +1,37 @@
+--- a/apps/desktop/src/main/window.main.ts
++++ b/apps/desktop/src/main/window.main.ts
+@@ -47,6 +47,9 @@
+   },
+ ]);
+ 
++// How long to wait for the system theme when the desktop has no settings portal.
++const systemThemeTimeoutMs = 1000;
++
+ const mainWindowSizeKey = "mainWindowSize";
+ const WindowEventHandlingDelay = 100;
+ 
+@@ -103,6 +106,10 @@
+ }
+ 
+ export class WindowMain {
++  // Constructed before `ready`, so this cannot miss the first theme that Chromium reads.
++  private readonly systemThemeRead = isLinux()
++    ? new Promise<void>((resolve) => nativeTheme.once("updated", () => resolve()))
++    : Promise.resolve();
+   win: BrowserWindow;
+   isQuitting = false;
+   isClosing = false;
+@@ -278,6 +285,13 @@
+           if (!isDev()) {
+             // This currently breaks the file portal for snap https://github.com/flatpak/xdg-desktop-portal/issues/785
+             if (!isConfinedSnap()) {
++              // Chromium asks the desktop portal for the system theme while it starts. The portal
++              // identifies callers through /proc, so it refuses a process that is already isolated
++              // and the theme stays light until the next change.
++              await Promise.race([
++                this.systemThemeRead,
++                new Promise((resolve) => setTimeout(resolve, systemThemeTimeoutMs)),
++              ]);
+               this.logService.info(
+                 "[Process Isolation] Isolating process from debuggers and memory dumps",
+               );

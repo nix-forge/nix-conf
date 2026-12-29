@@ -18,7 +18,8 @@
     memoryPercent = lib.mkDefault 50;
   };
 
-  # Retain systemd-oomd as a last-resort, pressure-aware safety net.  Do not
+  # Keep systemd-oomd available to units that opt in with ManagedOOM*=kill. It
+  # monitors nothing by itself, so it is not a system-wide safety net.  Do not
   # opt whole root, system, or user slices into eviction here: that policy is
   # workload-specific and can otherwise kill an entire desktop session.
   systemd.oomd.enable = lib.mkDefault true;

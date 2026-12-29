@@ -11,11 +11,17 @@ let
   env.REA_MCP_INPUT_SCHEMA_PROFILE = "compact";
 in
 {
-  imports = [ ../agentic-gui/codex/settings.nix ];
+  imports = [
+    ../agentic-gui/codex/settings.nix
+    ./agent-skills.nix
+  ];
 
   home.packages = [ pkgs.rea ];
 
   programs = {
+    # The skill ships in the package, so its guidance matches the installed CLI.
+    agent-skills.extraSkills.reverse-engineer-anything = "${pkgs.rea}/share/skills/rea/reverse-engineer-anything";
+
     # Current Claude Code uses native personal-plugin configuration, leaving its
     # executable unchanged. Tool search does not change skill-loading policy.
     claude-code = lib.mkIf config.programs.claude-code.enable {

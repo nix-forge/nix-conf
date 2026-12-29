@@ -227,6 +227,19 @@ fn save_collection(p: &Value, r: &Value) -> Result<()> {
     writeln!(file, "{r}")?;
     Ok(())
 }
+/// Retired generations and expired roots make new paths collectable.
+fn released_since(p: &Value, since: f64) -> bool {
+    let newer = |name: &str| {
+        optional(state(p, name))
+            .ok()
+            .filter(|v| v["completed"].as_f64().unwrap_or(0.) > since)
+    };
+    newer("generation-retirement.json").is_some_and(|v| {
+        v["plan"]["candidates"]
+            .as_array()
+            .is_some_and(|c| !c.is_empty())
+    }) || newer("root-expiry.json").is_some_and(|v| n(&v["expired"]) > 0)
+}
 fn collect(p: &Value, force: bool) -> Result<Value> {
     let c = p["filesystems"]
         .as_array()
@@ -234,10 +247,16 @@ fn collect(p: &Value, force: bool) -> Result<Value> {
         .iter()
         .find(|c| c["path"] == "/")
         .ok_or("Root policy")?;
+    // Without a deadline of its own a collection ends only at the unit's
+    // limit, which leaves no receipt and therefore no back-off.
+    let deadline = n(&p["collectDeadlineSeconds"]);
+    if deadline == 0 {
+        return fail("Collection deadline is missing from the capacity policy");
+    }
     let before = n(&mounted(c)?["available"]);
     let old = optional(state(p, "collection.json"))?;
     let failure = if ["failed", "unreclaimable"].contains(&s(&old["status"])) {
-        json!({"status":old["status"],"completed":old["completed"],"afterBytes":old["afterBytes"]})
+        json!({"status":old["status"],"completed":old["completed"],"afterBytes":old["afterBytes"],"attempts":old["attempts"]})
     } else {
         old["previousFailure"].clone()
     };
@@ -245,74 +264,116 @@ fn collect(p: &Value, force: bool) -> Result<Value> {
     if before < n(&p["collectBelowBytes"]) {
         if failure.is_object() {
             r["previousFailure"] = failure.clone();
+            let failed = failure["completed"].as_f64().unwrap_or(0.);
+            // Each fruitless collection doubles the wait up to the ceiling. A
+            // receipt without a count is a first failure.
+            let wait = n(&p["retrySeconds"])
+                .saturating_mul(1u64 << (n(&failure["attempts"]).clamp(1, 16) - 1))
+                .min(n(&p["retryMaxSeconds"]).max(n(&p["retrySeconds"])));
             if !force
-                && now() - failure["completed"].as_f64().unwrap_or(0.)
-                    < n(&p["retrySeconds"]) as f64
+                && now() - failed < wait as f64
                 && before >= n(&failure["afterBytes"]).saturating_sub(n(&p["retryDropBytes"]))
+                && !released_since(p, failed)
             {
-                return Ok(old);
+                r["status"] = json!("backoff");
+                r["retryAfter"] = json!(failed + wait as f64);
             }
         }
-        match existing_lock(s(&p["bulkLock"]), true) {
-            Err(e)
-                if e.downcast_ref::<std::io::Error>()
-                    .is_some_and(|e| e.kind() == std::io::ErrorKind::WouldBlock) =>
-            {
-                r["status"] = json!("deferred")
-            }
-            Err(e) => return Err(e),
-            Ok(_lock) => {
-                let minimum = n(&p["minimumMemoryAvailableBytes"]);
-                let text = fs::read_to_string("/proc/meminfo").unwrap_or_default();
-                let memory = text
-                    .lines()
-                    .find(|l| l.starts_with("MemAvailable:"))
-                    .and_then(|l| l.split_whitespace().nth(1))
-                    .and_then(|v| v.parse::<u64>().ok())
-                    .unwrap_or(0)
-                    * 1024;
-                if memory < minimum {
-                    r["status"] = json!("deferred-memory");
-                } else {
-                    let before = n(&mounted(c)?["available"]);
-                    r["beforeBytes"] = json!(before);
-                    if before < n(&p["collectBelowBytes"]) {
-                        let command = vec![
-                            s(&p["nixStore"]).into(),
-                            "--store".into(),
-                            "daemon".into(),
-                            "--gc".into(),
-                            "--max-freed".into(),
-                            n(&p["collectTargetBytes"])
-                                .saturating_sub(before)
-                                .to_string(),
-                        ];
-                        let out = output_tail(&command, 1800, 65536)?;
-                        let mut tail = out.stdout;
-                        tail.extend(out.stderr);
-                        if tail.len() > 65536 {
-                            tail.drain(..tail.len() - 65536);
+        // A wait is recorded as a result of its own, so the receipt stays
+        // fresh while the failure it carries remains reported.
+        if r["status"] != "backoff" {
+            match existing_lock(s(&p["bulkLock"]), true) {
+                Err(e)
+                    if e.downcast_ref::<std::io::Error>()
+                        .is_some_and(|e| e.kind() == std::io::ErrorKind::WouldBlock) =>
+                {
+                    r["status"] = json!("deferred")
+                }
+                Err(e) => return Err(e),
+                Ok(_lock) => {
+                    let minimum = n(&p["minimumMemoryAvailableBytes"]);
+                    let text = fs::read_to_string("/proc/meminfo").unwrap_or_default();
+                    let memory = text
+                        .lines()
+                        .find(|l| l.starts_with("MemAvailable:"))
+                        .and_then(|l| l.split_whitespace().nth(1))
+                        .and_then(|v| v.parse::<u64>().ok())
+                        .unwrap_or(0)
+                        * 1024;
+                    if memory < minimum {
+                        r["status"] = json!("deferred-memory");
+                    } else {
+                        let before = n(&mounted(c)?["available"]);
+                        r["beforeBytes"] = json!(before);
+                        if before < n(&p["collectBelowBytes"]) {
+                            let command = vec![
+                                s(&p["nixStore"]).into(),
+                                "--store".into(),
+                                "daemon".into(),
+                                "--gc".into(),
+                                "--max-freed".into(),
+                                n(&p["collectTargetBytes"])
+                                    .saturating_sub(before)
+                                    .to_string(),
+                            ];
+                            // Only the deadline is recorded as a result. A stop
+                            // or shutdown leaves no receipt, so the collection
+                            // is not put into back-off by an interruption.
+                            let out = match output_tail(&command, deadline, 65536) {
+                                Ok(out) => Some(out),
+                                Err(e)
+                                    if e.downcast_ref::<std::io::Error>().is_some_and(|e| {
+                                        e.kind() == std::io::ErrorKind::TimedOut
+                                    }) =>
+                                {
+                                    None
+                                }
+                                Err(e) => return Err(e),
+                            };
+                            let succeeded = out.as_ref().map(|out| out.status.success());
+                            if let Some(out) = out {
+                                let mut tail = out.stdout;
+                                tail.extend(out.stderr);
+                                if tail.len() > 65536 {
+                                    tail.drain(..tail.len() - 65536);
+                                }
+                                let log = state(p, "collection.log");
+                                fs::write(&log, tail)?;
+                                fs::set_permissions(log, fs::Permissions::from_mode(0o600))?;
+                                r["exitCode"] = json!(out.status.code().unwrap_or(-1));
+                            } else {
+                                r["deadlineExceeded"] = json!(true);
+                            }
+                            let after = n(&mounted(c)?["available"]);
+                            let productive =
+                                after.saturating_sub(before) >= n(&p["retryDropBytes"]);
+                            let status = match succeeded {
+                                Some(false) => "failed",
+                                _ if after >= n(&p["collectBelowBytes"]) => "collected",
+                                Some(true) => "unreclaimable",
+                                // A collection cut off by its deadline keeps
+                                // what it deleted; continue at the next tick
+                                // only while a run still frees a retry margin.
+                                None if productive => "partial",
+                                None => "failed",
+                            };
+                            if ["failed", "unreclaimable"].contains(&status) {
+                                r["attempts"] = json!(if productive {
+                                    1
+                                } else {
+                                    n(&failure["attempts"]).saturating_add(1)
+                                });
+                            }
+                            r["afterBytes"] = json!(after);
+                            r["targetReached"] = json!(after >= n(&p["collectTargetBytes"]));
+                            r["status"] = json!(status);
                         }
-                        let log = state(p, "collection.log");
-                        fs::write(&log, tail)?;
-                        fs::set_permissions(log, fs::Permissions::from_mode(0o600))?;
-                        let after = n(&mounted(c)?["available"]);
-                        r["exitCode"] = json!(out.status.code().unwrap_or(-1));
-                        r["afterBytes"] = json!(after);
-                        r["targetReached"] = json!(after >= n(&p["collectTargetBytes"]));
-                        r["status"] = json!(if !out.status.success() {
-                            "failed"
-                        } else if after >= n(&p["collectBelowBytes"]) {
-                            "collected"
-                        } else {
-                            "unreclaimable"
-                        });
                     }
                 }
             }
         }
     }
-    if ["skipped", "collected"].contains(&s(&r["status"])) {
+    if ["skipped", "collected", "partial"].contains(&s(&r["status"])) {
         r.as_object_mut()
             .ok_or("Receipt")?
             .remove("previousFailure");
@@ -379,12 +440,12 @@ fn main() {
                 r
             }
         };
-        if r["admitted"] == false
-            || command == "collect" && ["failed", "unreclaimable"].contains(&s(&r["status"]))
-        {
+        if r["admitted"] == false || command == "collect" && r["status"] == "failed" {
             eprintln!("{r}");
             return Ok(75);
         }
+        // An exhausted GC can complete successfully while capacity remains low.
+        // Keep the receipt and its retry and health behavior in that case.
         println!("{r}");
         Ok(0)
     })

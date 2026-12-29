@@ -31,12 +31,12 @@ let
   # Keep an incomplete bootstrap from starting applications with absent keys.
   # All declarations live in homelab/secrets.nix so nix-seal still reports the
   # missing ciphertext in its bootstrap plan.
-  secretsReady = lib.all (name: builtins.pathExists (../secrets + "/${name}.age")) requiredSecrets;
+  secretsReady = lib.all (name: config.nixSeal.secrets.${name}.exists) requiredSecrets;
   secret = name: config.nixSeal.secrets."homelab-${name}".path;
   template = name: config.nixSeal.templates."homelab-${name}".path;
   api = name: secret "${name}-api-key";
   reference = path: { _secret = path; };
-  vpnNamespace = config.services.vpnConfinement.namespaces.${config.homelab.vpn.namespace.name};
+  vpnNamespace = config.services.wyrmhole.namespaces.${config.homelab.vpn.namespace.name};
   flaresolverrEnabled = config.homelab.optional.apps.flaresolverr.enable;
   vpnService = name: {
     assertion =
@@ -56,7 +56,9 @@ let
       raw = config.services.${name}.settings.server.urlbase or "";
     in
     if raw == "" || raw == "/" then "" else "/${lib.removeSuffix "/" (lib.removePrefix "/" raw)}";
-  arrUrl = name: "http://127.0.0.1:${toString (arrPort name)}${arrBase name}";
+  # Follows an application into the VPN and out of it.
+  endpoint = name: config.homelab.catalog.${name}.endpoint;
+  arrUrl = name: (endpoint name).url;
   libraryDir = config.homelab.storage.libraryDir;
   musicLibraryDir = config.homelab.desktopMusic.libraryDir;
   unpackerr = import ./.unpackerr.nix {
@@ -139,11 +141,7 @@ let
     sabnzbd = {
       type = "sabnzbd";
       name = "SABnzbd";
-      host =
-        if config.homelab.apps.sabnzbd.vpn.enable then
-          config.homelab.vpn.namespace.bindAddress
-        else
-          "127.0.0.1";
+      host = (endpoint "sabnzbd").address;
       port = config.homelab.apps.sabnzbd.port;
       apiKeyFile = secret "sabnzbd-api-key";
       after = [ "sabnzbd.service" ];
@@ -254,7 +252,7 @@ lib.mkIf secretsReady {
           "radarr"
           "lidarr"
         ];
-      message = "Direct media metadata access must not depend on global or unused challenge proxies.";
+      message = "Media applications must not depend on global or unused challenge proxies.";
     }
     {
       assertion =
@@ -291,7 +289,11 @@ lib.mkIf secretsReady {
     }
   ]
   ++ map vpnService [
+    "bazarr"
+    "lidarr"
     "qbittorrent"
+    "radarr"
+    "sonarr"
     "slskd"
     "microsocks"
   ]
@@ -301,13 +303,8 @@ lib.mkIf secretsReady {
     # This host chooses the routes; nix-homelab owns their systemd rules and
     # validates the effective policy after other modules contribute settings.
     networkPolicy = {
-      directServices = [
-        "bazarr"
-        "sonarr"
-        "radarr"
-        "lidarr"
-        "seerr"
-      ];
+      # The managers and Bazarr run inside the VPN and need no host policy.
+      directServices = [ "seerr" ];
       localOnlyServices = [ ];
     };
     apps = {
@@ -344,6 +341,8 @@ lib.mkIf secretsReady {
     optional.quality = {
       enable = true;
       enable2160p = true;
+      # Keep accepting untouched disc copies.
+      allowRemux = true;
       enableAnimeProfile = true;
       preferAnimeDualAudio = true;
       preferSubtitleLabeledReleases = true;
@@ -555,7 +554,7 @@ lib.mkIf secretsReady {
       services = {
         prowlarr.extraSettings.hostProxy.enabled = false;
         bazarr = {
-          url = "http://127.0.0.1:${toString config.services.bazarr.settings.general.port}";
+          inherit (endpoint "bazarr") url;
           apiKeyFile = api "bazarr";
           installApiKey = true;
           mode = "managed";
@@ -626,7 +625,7 @@ lib.mkIf secretsReady {
               use_embedded_subs = true;
             };
             sonarr = {
-              ip = "127.0.0.1";
+              ip = (endpoint "sonarr").address;
               port = arrPort "sonarr";
               base_url = arrBase "sonarr";
               apikey = reference (api "sonarr");
@@ -634,7 +633,7 @@ lib.mkIf secretsReady {
               series_sync = 15;
             };
             radarr = {
-              ip = "127.0.0.1";
+              ip = (endpoint "radarr").address;
               port = arrPort "radarr";
               base_url = arrBase "radarr";
               apikey = reference (api "radarr");
@@ -653,6 +652,12 @@ lib.mkIf secretsReady {
   services.qbittorrent.serverConfig.Preferences.WebUI.ServerDomains =
     "qbittorrent.${config.homelab.operations.lanHttps.domain}";
   systemd.services.unpackerr.serviceConfig.LoadCredential = unpackerr.loadCredentials;
+  # Prowlarr checks for indexer definitions during startup, before it has a
+  # chance to retry a cold resolver. Start it after the host DNS stack.
+  systemd.services.prowlarr = lib.mkIf config.services.prowlarr.enable {
+    after = [ "nss-lookup.target" ];
+  };
+
   # Bazarr's unit becomes active before its settings API finishes startup.
   # Reconcile again after a transient HTTP 500 without waiting for the timer.
   systemd.services.homelab-integrate-bazarr = {

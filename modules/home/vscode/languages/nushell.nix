@@ -1,16 +1,7 @@
-{
-  config,
-  lib,
-  pkgs,
-  ...
-}:
-let
-  catalogExtensions = config.lib.vscode.catalogExtensions;
-in
-{
+{ lib, pkgs, ... }: {
   imports = [ ../default.nix ];
+  programs.vscode.catalogExtensionIds = [ "thenuprojectcontributors.vscode-nushell-lang" ];
   programs.vscode.profiles.default = {
-    extensions = catalogExtensions [ "thenuprojectcontributors.vscode-nushell-lang" ];
     userSettings."nushellLanguageServer.nushellExecutablePath" = lib.getExe pkgs.nushell;
   };
 }

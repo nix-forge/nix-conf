@@ -2,8 +2,6 @@
   config,
   lib,
   pkgs,
-  self,
-  system,
   options,
   osConfig ? null,
   ...
@@ -16,7 +14,9 @@ let
     osConfig == null
     || (lib.attrByPath [ "systemd" "sleep" "settings" "Sleep" "AllowSuspend" ] "yes" osConfig) != "no";
   noctalia = lib.getExe config.programs.noctalia.package;
-  volumeStep = "${toString cfg.volumeStepPercent}%";
+  # The macOS key steps: sixteenths, or quarters of a sixteenth with Option+Shift.
+  levelStep = "6.25%";
+  fineStep = "1.5625%";
   featureSettings = {
     nightlight = lib.optionalAttrs cfg.nightLight.enable {
       enabled = true;
@@ -47,23 +47,29 @@ let
       position = "bottom";
       show_running = true;
       auto_hide = true;
-      smart_auto_hide = false;
+      smart_auto_hide = true;
       reserve_space = false;
-      layer = "overlay";
-      magnification = true;
+      layer = "top";
       show_dots = true;
-      show_instance_count = true;
       # Include open applications even when their windows are on another
       # workspace or output, as in the macOS Dock.
       active_monitor_only = false;
       inherit (cfg.dock) pinned;
     };
   };
-  hyprBind = key: command: {
+  hyprBindWith = flags: key: command: {
     _args = [
       key
       (lib.generators.mkLuaInline "hl.dsp.exec_cmd(${builtins.toJSON command})")
-    ];
+    ]
+    ++ lib.optional (flags != { }) flags;
+  };
+  hyprBind = hyprBindWith { };
+  # Media keys also work while the session is locked. Level keys repeat when held.
+  mediaBind = hyprBindWith { locked = true; };
+  levelBind = hyprBindWith {
+    locked = true;
+    repeating = true;
   };
 in
 {
@@ -72,27 +78,12 @@ in
       Noctalia as the desktop shell, with Hyprshell for recent-window switching
     '';
 
-    volumeStepPercent = lib.mkOption {
-      type = lib.types.addCheck (lib.types.either lib.types.int lib.types.float) (
-        value: value > 0 && value <= 100
-      );
-      default = 5;
-      description = "Volume change in percentage points for keyboard keys and bar scrolling.";
-    };
-
-    darkAppIcons.enable = lib.mkEnableOption ''
-      the dark ChatGPT, Zen and VS Code icon theme for desktop selection
-    '';
-
-    symbolicBarIcons = {
-      enable = lib.mkEnableOption "themed symbolic application icons in the menu bar";
-      trayOverrides = lib.mkOption {
-        type = lib.types.attrsOf lib.types.str;
+    darkAppIcons = {
+      enable = lib.mkEnableOption "the dark application icon theme";
+      nativeArtwork = lib.mkOption {
+        type = lib.types.attrsOf lib.types.path;
         default = { };
-        description = ''
-          Explicit icon-theme names for stable tray identities whose applications
-          supply static bitmaps. Attention images and overlays remain intact.
-        '';
+        description = "PNG or SVG artwork from installed application packages, keyed by icon name.";
       };
     };
 
@@ -205,7 +196,6 @@ in
           "bar"
           "launcher"
           "notifications"
-          "osd"
           "clipboard"
         ])
         (_: {
@@ -241,7 +231,7 @@ in
 
     programs.noctalia = {
       enable = true;
-      package = self.packages.${system}.noctalia-personal;
+      package = pkgs.noctalia;
       systemd.enable = true;
       settings = {
         theme = {
@@ -272,31 +262,37 @@ in
           clipboard_auto_paste = "off";
           screen_time_enabled = false;
           shared_gl_context = true;
-          session.actions = [
+          # Grouped and named as in the macOS system menu; an action with a countdown
+          # asks for confirmation first and then runs by itself.
+          session.actions = lib.optional suspendAllowed { action = "suspend"; } ++ [
+            {
+              action = "reboot";
+              countdown_seconds = 60;
+            }
+            {
+              action = "shutdown";
+              countdown_seconds = 60;
+            }
             {
               action = "command";
-              label = "Lock";
+              label = "Lock Screen";
               glyph = "lock";
               command = "${lib.getExe' pkgs.systemd "loginctl"} lock-session";
               shortcut = "L";
             }
-          ]
-          ++ lib.optional suspendAllowed { action = "suspend"; }
-          ++ [
             {
               action = "logout";
-              countdown_seconds = 10;
-            }
-            {
-              action = "reboot";
-              countdown_seconds = 10;
-            }
-            {
-              action = "shutdown";
-              countdown_seconds = 10;
-              variant = "destructive";
+              countdown_seconds = 60;
             }
           ];
+          screenshot = {
+            region_border_width = 1.0;
+            region_dim_opacity = 0.35;
+          };
+          window_switcher = {
+            style = "icons";
+            show_count = false;
+          };
           animation = {
             enabled = true;
             speed = 1.0;
@@ -307,18 +303,18 @@ in
             clipboard_placement = "floating";
             control_center_placement = "floating";
             session_placement = "floating";
-            control_center_position = "auto";
+            control_center_position = lib.mkDefault "auto";
             session_position = "auto";
-            open_near_click_control_center = true;
+            open_near_click_control_center = lib.mkDefault true;
             open_near_click_session = true;
             launcher_position = "center";
             clipboard_position = "center";
-            floating_offset = 8;
+            floating_offset = lib.mkDefault 8;
           };
           launcher = {
-            categories = true;
+            categories = lib.mkDefault true;
             show_icons = true;
-            show_app_origin_indicator = true;
+            show_app_origin_indicator = lib.mkDefault true;
             compact = false;
             app_grid = false;
             show_app_actions = true;
@@ -374,8 +370,8 @@ in
         };
         widget = {
           volume.actions = {
-            scroll_up = "volume-up ${volumeStep}";
-            scroll_down = "volume-down ${volumeStep}";
+            scroll_up = "volume-up ${levelStep}";
+            scroll_down = "volume-down ${levelStep}";
           };
           clock = {
             format = "{:%a %b %-d  %-I:%M %p}";
@@ -390,7 +386,7 @@ in
         };
         control_center = {
           sidebar = "compact";
-          sidebar_section = "compact";
+          sidebar_section = "none";
           # Compact mode uses 85% of this width. Leave room for full month names
           # and paired device cards at the shared desktop font size.
           width = 800;
@@ -414,7 +410,9 @@ in
         };
         notification = {
           enable_daemon = true;
-          show_app_name = true;
+          show_app_name = false;
+          # A 344 pt macOS banner.
+          width = 370;
           show_actions = true;
           position = "top_right";
           layer = "top";
@@ -424,29 +422,35 @@ in
           history_retention_hours = 168;
           collapse_on_dismiss = true;
         };
+        # The HUD reports what a key or device just changed. Toggles with their
+        # own menu bar state stay quiet, as they do on macOS.
         osd = {
           enabled = true;
-          position = "top_center";
-          offset_x = 16;
-          offset_y = 52;
+          position = "top_right";
+          offset_x = 10;
+          offset_y = 10;
+          hide_delay_ms = 1100;
           kinds = {
             volume = true;
             volume_output = true;
             volume_input = true;
             brightness = true;
-            wifi = true;
-            bluetooth = true;
-            power_profile = true;
-            caffeine = true;
-            nightlight = true;
-            dnd = true;
-            lock_keys = false;
+            keyboard_backlight = true;
             keyboard_layout = true;
-            # Noctalia generates these track-change popups independently of Spotify.
+            custom = true;
+            wifi = false;
+            bluetooth = false;
+            power_profile = false;
+            caffeine = false;
+            nightlight = false;
+            dnd = false;
+            lock_keys = false;
             media = false;
-            privacy = true;
+            media_volume = false;
+            privacy = false;
           };
         };
+        audio.enable_volume_sounds = lib.mkDefault false;
         system = {
           monitor = {
             enabled = true;
@@ -459,6 +463,8 @@ in
         };
         dock = {
           enabled = false;
+          magnification = lib.mkDefault true;
+          show_instance_count = lib.mkDefault true;
         };
         wallpaper = {
           # Awww remains the wallpaper renderer and source manager.
@@ -503,7 +509,6 @@ in
         "walker.service"
         "elephant.service"
         "swaync.service"
-        "swayosd.service"
         "cliphist.service"
       ]
       ++ lib.optional cfg.nightLight.enable "hyprsunset.service";
@@ -525,18 +530,31 @@ in
       (hyprBind "${desktopMod} + V" "${noctalia} msg panel-toggle clipboard")
       (hyprBind "${desktopMod} + S" "${noctalia} msg panel-toggle control-center")
       (hyprBind "${desktopMod} + COMMA" "${noctalia} msg settings-toggle")
-      (hyprBind "XF86AudioRaiseVolume" "${noctalia} msg volume-up ${volumeStep}")
-      (hyprBind "XF86AudioLowerVolume" "${noctalia} msg volume-down ${volumeStep}")
-      (hyprBind "XF86AudioMute" "${noctalia} msg volume-mute")
-      (hyprBind "XF86AudioMicMute" "${noctalia} msg mic-mute")
-      (hyprBind "XF86MonBrightnessUp" "${noctalia} msg brightness-up")
-      (hyprBind "XF86MonBrightnessDown" "${noctalia} msg brightness-down")
-      (hyprBind "XF86AudioPlay" "${noctalia} msg media toggle")
+      (levelBind "XF86AudioRaiseVolume" "${noctalia} msg volume-up ${levelStep}")
+      (levelBind "XF86AudioLowerVolume" "${noctalia} msg volume-down ${levelStep}")
+      (levelBind "ALT + SHIFT + XF86AudioRaiseVolume" "${noctalia} msg volume-up ${fineStep}")
+      (levelBind "ALT + SHIFT + XF86AudioLowerVolume" "${noctalia} msg volume-down ${fineStep}")
+      (mediaBind "XF86AudioMute" "${noctalia} msg volume-mute")
+      (mediaBind "XF86AudioMicMute" "${noctalia} msg mic-mute")
+      (levelBind "XF86MonBrightnessUp" "${noctalia} msg brightness-up ${levelStep}")
+      (levelBind "XF86MonBrightnessDown" "${noctalia} msg brightness-down ${levelStep}")
+      (levelBind "ALT + SHIFT + XF86MonBrightnessUp" "${noctalia} msg brightness-up ${fineStep}")
+      (levelBind "ALT + SHIFT + XF86MonBrightnessDown" "${noctalia} msg brightness-down ${fineStep}")
+      (mediaBind "XF86AudioPlay" "${noctalia} msg media toggle")
       # AirPods can repeat Pause when AVRCP audio activity and the selected
       # player's state differ. Treat either stem event as a playback toggle.
-      (hyprBind "XF86AudioPause" "${noctalia} msg media toggle")
-      (hyprBind "XF86AudioNext" "${noctalia} msg media next")
-      (hyprBind "XF86AudioPrev" "${noctalia} msg media previous")
+      (mediaBind "XF86AudioPause" "${noctalia} msg media toggle")
+      (mediaBind "XF86AudioNext" "${noctalia} msg media next")
+      (mediaBind "XF86AudioPrev" "${noctalia} msg media previous")
+    ];
+
+    # The HUD stays visible over the lock screen, without taking input there.
+    wayland.windowManager.hyprland.settings.layer_rule = [
+      {
+        name = "noctalia-osd-lock-screen";
+        match.namespace = "^noctalia-osd$";
+        above_lock = true;
+      }
     ];
   };
 }

@@ -19,10 +19,7 @@ fn origin(v: &str) -> Result<String> {
     Ok(v.trim_end_matches('/').into())
 }
 pub async fn miniflux(a: &Args) -> Result<()> {
-    a.required("identity")?;
-    let plans = sealed::Plans::load(a)?;
-    plans.entry("homelab-miniflux-username")?;
-    plans.entry("homelab-miniflux-password")?;
+    let sealed = sealed::Sealed::open(a);
     let mut env = BTreeMap::new();
     if !a.has("seal-only") {
         vault::unlocked(&mut env, false).await?;
@@ -82,23 +79,14 @@ pub async fn miniflux(a: &Args) -> Result<()> {
         return fail("Miniflux returned another account");
     }
     println!("Existing Miniflux login verified over HTTPS");
-    plans.seal(a, "homelab-miniflux-username", &u).await?;
-    plans.seal(a, "homelab-miniflux-password", &p).await?;
+    sealed.seal("homelab-miniflux-username", &u).await?;
+    sealed.seal("homelab-miniflux-password", &p).await?;
     if !a.has("seal-only") {
         vault::reconcile(&[account], &mut env, true, None, true).await?;
     }
     Ok(())
 }
 pub async fn identity(a: &Args) -> Result<()> {
-    for k in [
-        "identity",
-        "authorizer-key",
-        "administrator-host",
-        "session-file",
-        "bootstrap-plan",
-    ] {
-        a.required(k)?;
-    }
     let identity_url = origin(a.required("identity-url")?)?;
     let wardrobe_url = origin(a.required("wardrobe-url")?)?;
     let path = Path::new(a.required("session-file")?);
@@ -124,18 +112,10 @@ pub async fn identity(a: &Args) -> Result<()> {
     }
     let mut env = BTreeMap::from([("BW_SESSION".into(), session.trim().into())]);
     vault::unlocked(&mut env, false).await?;
-    let plans = sealed::Plans::load(a)?;
-    // Validate all canonical IDs and source ownership before generating or mutating.
-    for n in [
-        "homelab-identity-realm",
-        "homelab-identity-admin-env",
-        "homelab-wardrowbe-env",
-    ] {
-        plans.entry(n)?;
-    }
-    let realm = plans.existing(a, "homelab-identity-realm").await?;
-    let admin = plans.existing(a, "homelab-identity-admin-env").await?;
-    let app = plans.existing(a, "homelab-wardrowbe-env").await?;
+    let sealed = sealed::Sealed::open(a);
+    let realm = sealed.existing("homelab-identity-realm").await?;
+    let admin = sealed.existing("homelab-identity-admin-env").await?;
+    let app = sealed.existing("homelab-wardrowbe-env").await?;
     if realm.is_none() && app.is_some() {
         return fail("existing application credentials require explicit migration");
     }
@@ -197,7 +177,7 @@ pub async fn identity(a: &Args) -> Result<()> {
         ("homelab-identity-admin-env", admin),
         ("homelab-wardrowbe-env", app),
     ] {
-        plans.seal(a, n, &v).await?;
+        sealed.seal(n, &v).await?;
     }
     vault::reconcile(&accounts, &mut env, true, None, true).await?;
     let now = std::fs::symlink_metadata(path)?;

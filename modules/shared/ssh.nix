@@ -1,5 +1,20 @@
+let
+  # Block RSA keys and signatures, including RSA-SHA2 and SSH certificates.
+  rsaExclusions = {
+    CASignatureAlgorithms = "-ssh-rsa*,rsa-sha2-*";
+    HostKeyAlgorithms = "-ssh-rsa*,rsa-sha2-*";
+    PubkeyAcceptedAlgorithms = "-ssh-rsa*,rsa-sha2-*";
+  };
+  renderRsaExclusions =
+    lib: lib.concatStringsSep "\n" (lib.mapAttrsToList (name: value: "${name} ${value}") rsaExclusions);
+in
 {
-  nixos = { lib, ... }: {
+  nixos = { config, lib, ... }: {
+    imports = [ ../nixos/system/package-build-platform.nix ];
+
+    programs.ssh.package = config.system.packageBuild.pkgs.openssh;
+    programs.ssh.extraConfig = lib.mkBefore (renderRsaExclusions lib);
+
     # This module owns portable daemon policy only. Hosts retain ownership of
     # reachability, listener addresses and ports, allowed accounts, and root
     # access because those choices depend on each machine's recovery path.
@@ -12,7 +27,18 @@
       # predictable for little saving on an always-on machine.
       startWhenNeeded = lib.mkDefault false;
 
-      settings = {
+      hostKeys = [
+        {
+          type = "ed25519";
+          path = "/etc/ssh/ssh_host_ed25519_key";
+        }
+        {
+          type = "mldsa44-ed25519";
+          path = "/etc/ssh/ssh_host_mldsa44_ed25519_key";
+        }
+      ];
+
+      settings = rsaExclusions // {
         # Keys are the only interactive authentication method. PAM still
         # creates sessions and applies account policy without re-enabling
         # password authentication.
@@ -64,13 +90,14 @@
     }:
     let
       controlPathDir = "${config.home.homeDirectory}/.ssh/cm";
+      githubHostKey = pkgs.writeText "github-ssh-known-hosts" ''
+        github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+      '';
     in
     {
       programs.ssh = {
         enable = true;
-        # Home Manager writes the entire user configuration. This avoids
-        # inheriting a distribution-wide config whose ordering may weaken a
-        # host-specific rule declared in a local profile.
+        # Render host-specific rules before the shared client defaults.
         enableDefaultConfig = false;
 
         settings = {
@@ -86,13 +113,23 @@
             HostName = "ssh.github.com";
             Port = 443;
             User = "git";
+            # https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints
+            HostKeyAlias = "github.com";
+            HostKeyAlgorithms = "ssh-ed25519";
+            GlobalKnownHostsFile = "${githubHostKey}";
+            UserKnownHostsFile = "/dev/null";
+            StrictHostKeyChecking = true;
+            UpdateHostKeys = false;
+            # https://github.blog/changelog/2026-09-22-security-improvements-for-ssh/
+            KexAlgorithms = "mlkem768x25519-sha256";
+            ControlPath = "${controlPathDir}/github-mlkem-%C";
           };
 
           # These forges use a fixed SSH account. Identities belong in local
           # profile rules, so users can choose the key they want to present.
           "gitlab.com codeberg.org".User = "git";
 
-          "*" = {
+          "*" = rsaExclusions // {
             ForwardAgent = false;
             ForwardX11 = false;
             Compression = false;
@@ -123,20 +160,33 @@
         };
       };
 
-      home.activation.sshControlPathDir = lib.hm.dag.entryAfter [ "writeBoundary" ] (
-        myLib.writers.renderBashText { inherit pkgs; } {
-          name = "prepare-control-path-directory.sh";
-          text = ''
-            # shellcheck shell=bash
-            mkdir -p "@controlPathDir@"
-            chmod 700 "@controlPathDir@"
-          '';
-        } { inherit controlPathDir; }
+      systemd.user.tmpfiles.rules = lib.mkIf pkgs.stdenv.hostPlatform.isLinux [
+        "d ${lib.replaceStrings [ "%" ] [ "%%" ] (builtins.toJSON controlPathDir)} 0700 - - -"
+      ];
+
+      home.activation.sshControlPathDir = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin (
+        lib.hm.dag.entryAfter [ "writeBoundary" ] (
+          myLib.writers.checkedShellText { inherit pkgs; } {
+            name = "prepare-control-path-directory";
+            text = ''
+              run ${lib.getExe' pkgs.coreutils "install"} -d -m 0700 -- ${lib.escapeShellArg controlPathDir}
+            '';
+          }
+        )
       );
     };
 
   # macOS Remote Login is configured by each host through services.openssh.
   # Attached Home Manager profiles receive the portable client policy above.
   # Keep Apple's ssh binary so UseKeychain continues to work.
-  darwin = _: { };
+  darwin = { lib, ... }: {
+    services.openssh.hostKeys = [
+      {
+        type = "ed25519";
+        path = "/etc/ssh/ssh_host_ed25519_key";
+      }
+    ];
+    environment.etc."ssh/ssh_config.d/097-nix-conf-crypto.conf".text = renderRsaExclusions lib;
+    environment.etc."ssh/sshd_config.d/097-nix-conf-crypto.conf".text = renderRsaExclusions lib;
+  };
 }

@@ -7,7 +7,6 @@ in
     owner = "root";
     group = "root";
     mode = "0400";
-    phase = "services";
     restartUnits = [ "slskd.service" ];
   };
 
@@ -23,11 +22,11 @@ in
 
   systemd.services.slskd = {
     requires = [
-      "nix-seal-activate.service"
+      "nix-seal.service"
       "soulseek-directories.service"
     ];
     after = [
-      "nix-seal-activate.service"
+      "nix-seal.service"
       "soulseek-directories.service"
     ];
     serviceConfig = {

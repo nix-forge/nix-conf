@@ -5,6 +5,31 @@
   pkgs,
   ...
 }:
+let
+  allowedSigners = pkgs.writeText "git-allowed-signers" (
+    lib.concatStringsSep "\n" (
+      lib.mapAttrsToList (name: key: ''${name} namespaces="git" ${lib.trim (builtins.readFile key)}'') {
+        desktop = config.site.keys.desktop.gitSigning;
+        macbook = config.site.keys.macbook.gitSigning;
+        desktop-historical = config.site.keys.desktop.login;
+        macbook-historical = config.site.keys.macbook.gitSigningHistorical;
+      }
+    )
+    + "\n"
+  );
+  sshSigner =
+    if pkgs.stdenv.hostPlatform.isDarwin then
+      pkgs.writeShellScript "git-ssh-signature" ''
+        if [[ ! -S "''${SSH_AUTH_SOCK:-}" ]]; then
+          SSH_AUTH_SOCK=$(/bin/launchctl print "gui/$(/usr/bin/id -u)/com.openssh.ssh-agent" 2>/dev/null \
+            | /usr/bin/awk '$1 == "SSH_AUTH_SOCK" && $2 == "=>" { print $3; exit }')
+          export SSH_AUTH_SOCK
+        fi
+        exec ${lib.getExe' pkgs.openssh "ssh-keygen"} "$@"
+      ''
+    else
+      lib.getExe' pkgs.openssh "ssh-keygen";
+in
 {
   programs.git = {
     # Home Manager owns the only maintenance scheduler on both platforms.
@@ -12,12 +37,15 @@
     maintenance.enable = lib.mkDefault true;
     signing = {
       format = "ssh";
-      key = "${config.home.homeDirectory}/.ssh/id_ed25519.pub";
+      key = lib.mkDefault "${config.home.homeDirectory}/.ssh/id_ed25519.pub";
       signByDefault = true;
     };
     settings = {
       user.useConfigOnly = true;
-      gpg.ssh.allowedSignersFile = config.nixSeal.templates.git-allowedsigners.path;
+      gpg.ssh = {
+        allowedSignersFile = toString allowedSigners;
+        program = toString sshSigner;
+      };
     };
     # One public identity source for Git and Jujutsu. Missing secrets stop
     # commits through useConfigOnly instead of falling back to a machine address.

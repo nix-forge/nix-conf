@@ -3,7 +3,7 @@
     enable = true;
 
     # The wired NIC uses fq_codel, but changing congestion control without a
-    # measured workload gain is unnecessary. Keep the kernel's CUBIC default.
+    # measured workload gain is unnecessary. Select CUBIC explicitly.
     congestionControl = "cubic";
 
     # VPNs and filtered networks can lose Path-MTU ICMP messages. Enable only

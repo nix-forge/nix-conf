@@ -1,0 +1,77 @@
+---
+title: The desktop
+description: A tour of the NixOS desktop, and the files behind it.
+---
+
+<Shot
+  name="desktop"
+  alt="The NixOS desktop: a menu bar, a file manager, a terminal and a dock over a photo, with the control center open."
+/>
+
+[Hyprland](https://hypr.land) places the windows.
+[Noctalia](https://github.com/noctalia-dev/noctalia), patched for this look,
+draws the menu bar, dock, launcher, notifications and settings. The layout
+follows macOS, but the icons and artwork are not Apple's.
+
+## Glass from one table
+
+The shell does not draw its glass. It paints each shape in transparent black,
+and [HyprGlass](https://github.com/hyprnux/hyprglass), a Hyprland plugin, puts
+the material there. Tone, blur, rim and shadow of these surfaces come from
+[one table](https://github.com/nix-forge/nix-conf/blob/main/homes/desktop/local/liquid-glass.nix).
+GTK, Qt and Firefox menus paint the same black, so they get the same glass.
+
+<Shot
+  name="control-center"
+  alt="The control center: glass tiles for network, sound and media over the wallpaper."
+/>
+
+The table also limits how bright the glass may become, so that white text stays
+readable over a white window.
+
+## One launcher
+
+<Shot
+  name="launcher"
+  alt="The launcher: a glass search field with a list of matching apps below it."
+/>
+
+Applications, windows, settings and clipboard history share one search field.
+
+## The same screen before and after login
+
+<Shot
+  name="lock"
+  alt="The lock screen: a large clock, a media card and a password field over the wallpaper."
+/>
+
+One program draws both the lock screen and the login screen. If it fails,
+Hyprlock or the standard greeter takes over.
+
+## Where to look
+
+| Part                                  | File                                                                                                                             |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Glass materials, and who uses which   | [`liquid-glass.nix`](https://github.com/nix-forge/nix-conf/blob/main/homes/desktop/local/liquid-glass.nix)                       |
+| The same glass in GTK, Qt and Firefox | [`application-glass.nix`](https://github.com/nix-forge/nix-conf/blob/main/homes/desktop/local/application-glass.nix)             |
+| Noctalia settings                     | [`noctalia.nix`](https://github.com/nix-forge/nix-conf/blob/main/homes/desktop/local/noctalia.nix)                               |
+| Noctalia patches                      | [`noctalia-compact-controls`](https://github.com/nix-forge/nixpkgs-personal/tree/main/pkgs/by-name/no/noctalia-compact-controls) |
+| Hyprland, monitors and window rules   | [`hyprland.nix`](https://github.com/nix-forge/nix-conf/blob/main/homes/desktop/local/hyprland.nix)                               |
+| Colors and fonts of every application | [`modules/shared/stylix`](https://github.com/nix-forge/nix-conf/tree/main/modules/shared/stylix)                                 |
+
+## Can I use it?
+
+In parts. The [`desktop` module](./modules.md#home-manager), the theme and the
+patched packages are exported. That module uses other programs by default: set
+`desktop.noctalia.enable` for this shell. The glass table belongs to one
+machine: it is tuned for its screen and tied to one Hyprland release. Copy it as
+a starting point.
+
+## Image credits
+
+The screenshots show invented data, and a dock that normally hides. The photos
+are
+[Beautiful mountain reflection](<https://commons.wikimedia.org/wiki/File:Beautiful_mountain_reflection_(Unsplash).jpg>)
+by Johannes Plenio and
+[Mountain lake](<https://commons.wikimedia.org/wiki/File:Mountain_lake_(Unsplash).jpg>)
+by Aleksandra Boguslawska, both CC0.

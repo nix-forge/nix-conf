@@ -2,5 +2,10 @@
   "desktop": {
     "host": "desktop",
     "command": ["just", "os-build", "desktop"]
+  },
+  "raspberry-pi": {
+    "host": "desktop",
+    "allowAsBuilder": false,
+    "command": ["just", "os-build", "raspberry-pi"]
   }
 }

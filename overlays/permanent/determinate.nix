@@ -8,32 +8,23 @@ let
     inherit inputs;
     pkgs = prev;
   };
-  scoped =
+  # Repair the dependency inside the scope upstream built its package from, so
+  # every other input of the package is upstream's by construction.
+  scoped = upstream.overrideScope (
+    finalScope: _previousScope:
     let
-      owningPkgs = import nixSource.inputs.nixpkgs {
-        localSystem = { inherit system; };
-        overlays = [ nixSource.overlays.internal ];
-      };
-      raw = owningPkgs.nixComponents2.nix-everything;
+      # The package set that owns the scope. Dependencies live in a scope of
+      # their own, which the component scope does not expose as an attribute.
+      owningPkgs = (finalScope.callPackage ({ pkgs }: { inherit pkgs; }) { }).pkgs;
       owningTemporary = import ../temporary {
         inherit inputs;
         pkgs = owningPkgs;
       };
-      libgit2 = owningTemporary.apply "determinate-libgit2-trailing-slash" owningPkgs.nixDependencies2.libgit2;
-      scope = owningPkgs.nixComponents2.overrideScope (
-        _final: previous:
-        {
-          inherit libgit2;
-        }
-        // prev.lib.optionalAttrs prev.stdenv.hostPlatform.isDarwin {
-          nix-store = owningTemporary.apply "determinate-darwin-sandbox-profile" previous.nix-store;
-        }
-      );
     in
-    if raw.drvPath != upstream.drvPath then
-      throw "Invalid production input in determinate.nix"
-    else
-      scope.nix-everything;
+    {
+      libgit2 = owningTemporary.apply "determinate-libgit2-trailing-slash" owningPkgs.nixDependencies2.libgit2;
+    }
+  );
 in
 {
   nix =

@@ -3,13 +3,11 @@
     {
       config,
       lib,
-      myLib,
       pkgs,
       options,
       ...
     }:
     let
-      desktopLib = myLib.desktop;
       colors = config.lib.stylix.colors.withHashtag;
     in
     {
@@ -29,7 +27,7 @@
               name = "swaync-desktop-style";
               src = ./swaync-style.css.in;
               postCheck = ''
-                ${desktopLib.mkGtkCssChecker { inherit pkgs; }}/bin/check-gtk-css "$target"
+                ${lib.getExe pkgs.buildPackages.workstation-runtime.gtkCssChecker} "$target"
               '';
               replacements = {
                 font = builtins.toJSON config.stylix.fonts.sansSerif.name;

@@ -351,6 +351,60 @@ impl Bootstrap {
         }
         Ok(())
     }
+    /// Aurral reports each committed track. Lidarr has no filesystem watcher,
+    /// so ask it to rescan the shared root when one lands. The marker records
+    /// which key the stored header was written with, so a rotated key rewrites
+    /// it, and the address and body, so a changed one is still recognized.
+    async fn rescan_webhook(&self, key: &str, auth: &str) -> Result<()> {
+        let url = format!("{}/api/v1/command", self.lidarr);
+        let body = json!({"name":"RescanFolders","folders":[self.music]}).to_string();
+        let events = json!(["notifyTrackAdded"]);
+        let marker_path = self.state.join("lidarr-rescan-webhook");
+        let recorded = marker(&marker_path).unwrap_or_default();
+        let mut recorded = recorded.lines();
+        let recorded_fingerprint = recorded.next();
+        let previous = recorded.next().zip(recorded.next());
+        let managed = |w: &Value| {
+            w["events"] == events
+                && ((w["url"] == url && w["body"] == body)
+                    || previous.is_some_and(|(url, body)| w["url"] == url && w["body"] == body))
+        };
+        // Read the list just before replacing it, so that an entry saved while
+        // the earlier steps ran is seen.
+        let settings = self.app(Method::GET, "/api/settings", None, auth).await?;
+        let saved = settings["integrations"]["webhooks"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        if !saved.iter().all(managed) {
+            // A settings post replaces the whole list. Leave entries added by
+            // an operator, and their header secrets, untouched.
+            eprintln!("Aurral has other webhooks; leaving the Lidarr rescan webhook unmanaged");
+            return Ok(());
+        }
+        let fingerprint = format!(
+            "{:x}",
+            base16ct::HexDisplay(&Sha256::digest(format!("{url}\0{body}\0{key}")))
+        );
+        let present = saved.iter().any(|w| w["url"] == url && w["body"] == body);
+        if present && recorded_fingerprint == Some(&fingerprint) {
+            return Ok(());
+        }
+        self.settings(
+            json!({"integrations":{"webhooks":[{"url":url,"headers":[{"key":"X-Api-Key","value":key}],"body":body,"events":events}]}}),
+            auth,
+        )
+        .await?;
+        let confirmed = self.app(Method::GET, "/api/settings", None, auth).await?;
+        if !list(&confirmed["integrations"]["webhooks"])?
+            .iter()
+            .any(|w| w["url"] == url && w["body"] == body && w["events"] == events)
+        {
+            return Err("Lidarr rescan webhook not confirmed".into());
+        }
+        fs::write(marker_path, format!("{fingerprint}\n{url}\n{body}\n"))?;
+        Ok(())
+    }
     async fn scrobbling(&self, identity: &Value, auth: &str) -> Result<()> {
         let token = identity["token"].as_str().unwrap_or("").trim();
         let username = identity["listenbrainzUsername"]
@@ -361,7 +415,7 @@ impl Bootstrap {
             return Ok(());
         }
         let fingerprint = format!(
-            "{}",
+            "{:x}",
             base16ct::HexDisplay(&Sha256::digest(format!("{username}\0{token}")))
         );
         let receipt: Value =
@@ -456,7 +510,7 @@ impl Bootstrap {
             .filter(|v| !v.is_empty())
             .ok_or("Missing slskd key")?;
         let fingerprint = format!(
-            "{}",
+            "{:x}",
             base16ct::HexDisplay(&Sha256::digest(format!("{}\0{slskd_key}", self.slskd)))
         );
         let slskd_marker = self.state.join("slskd-profile");
@@ -549,6 +603,14 @@ impl Bootstrap {
                     return Err("Library refresh not queued".into());
                 }
                 fs::write(metadata_marker, "shared-music-root-v2\n")?;
+            }
+            // Aurral before 3 has no track event to subscribe to. The rescan
+            // timer covers a missing webhook, so its registration must not
+            // fail the steps above.
+            if env::var("AURRAL_LIDARR_WEBHOOK").as_deref() != Ok("1")
+                && let Err(error) = self.rescan_webhook(&key, &auth).await
+            {
+                eprintln!("Lidarr rescan webhook not registered: {error}");
             }
         }
         println!("Aurral onboarding and music integrations are ready");

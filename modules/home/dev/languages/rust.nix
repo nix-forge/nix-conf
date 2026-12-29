@@ -9,6 +9,7 @@
     bacon
     cargo-nextest
     cargo-insta
+    cargo-llvm-cov
     cargo-tarpaulin
 
     # Dependency security, licensing, cleanup and upgrades.

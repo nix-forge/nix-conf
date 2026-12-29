@@ -71,6 +71,14 @@ let
         (sqlite "sonarr" "sonarr" "${config.services.sonarr.dataDir}/sonarr.db")
         (sqlite "bazarr" "bazarr" "${config.services.bazarr.dataDir}/db/bazarr.db")
         (sqlite "seerr" "seerr" "${config.services.seerr.configDir}/db/db.sqlite3")
+        (lib.optional
+          (config.home-manager.users.${config.system.primaryUser}.programs.t3code.server.enable or false)
+          {
+            name = "t3code";
+            path = "${config.users.users.${config.system.primaryUser}.home}/.t3/userdata/statev2.sqlite";
+            optional = true;
+          }
+        )
       ];
       postgresql =
         lib.optional config.services.postgresql.enable (
@@ -82,8 +90,7 @@ let
         );
     }
   );
-  storageRuntime =
-    (import ../../../../../flake/runtime-packages.nix { inherit pkgs; }).desktopStorageRuntime;
+  storageRuntime = pkgs.workstation-runtime.desktopStorageRuntime;
   helper = lib.getExe' storageRuntime "desktop-backup-helper";
   exporter = writeShellScript "export-homelab-databases" ''
     export PATH=${lib.makeBinPath [ pkgs.sqlite ]}:"$PATH"
@@ -139,11 +146,11 @@ in
         config.programs.ssh.package
       ];
       requires = [
-        "nix-seal-activate.service"
+        "nix-seal.service"
       ]
       ++ lib.optional cfg.capacity.enable "desktop-storage-cache-ready.service";
       after = [
-        "nix-seal-activate.service"
+        "nix-seal.service"
       ]
       ++ lib.optional cfg.capacity.enable "desktop-storage-cache-ready.service";
       unitConfig.RequiresMountsFor = [

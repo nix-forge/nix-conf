@@ -3,19 +3,25 @@
 # `security/apparmor.nix` replaces @telegrafPackage@ with the evaluated Nix
 # package output.  The profile is attached only to the system Telegraf unit;
 # it does not apply to other Go applications or to arbitrary Prometheus
-# clients.  Telegraf intentionally reads kernel, mount, disk, SMART, and NVMe
-# state, so its exact read set is learned under normal desktop use before an
-# enforce policy is considered.
+# clients.  Telegraf intentionally reads kernel, mount, and disk state, so its
+# exact read set is learned under normal desktop use before an enforce policy
+# is considered.
 
 include <tunables/global>
 
-profile nixos-telegraf @telegrafPackage@/bin/telegraf flags=(mediate_deleted) {
+# The unit's sandboxing gives Telegraf its own mount namespace, where PID 1's
+# notification socket is a disconnected path. AppArmor refuses those even in
+# complain mode, so systemd would never see the service become ready.
+profile nixos-telegraf @telegrafPackage@/bin/telegraf flags=(attach_disconnected mediate_deleted) {
   include <abstractions/base>
 
   # Keep the profile through Telegraf's own executable.  The service does not
   # need a permissive transition to a general shell.  Any future helper
   # execution is therefore visible in the complain-mode audit trail.
   @telegrafPackage@/bin/telegraf mrix,
+
+  # Readiness notification, named relative to /run when it is disconnected.
+  /{,run/}systemd/notify w,
 
   # Go's runtime reads its own process statistics every second. Permit only
   # the service account's files so this known read does not flood discovery
@@ -32,26 +38,6 @@ profile nixos-telegraf @telegrafPackage@/bin/telegraf flags=(mediate_deleted) {
   /sys/devices/system/cpu/cpu[0-9]*/topology/core_cpus_list r,
   /sys/devices/virtual/block/dm-[0-9]*/dm/name r,
   /sys/devices/**/nvme/nvme[0-9]*/nvme[0-9]*n[0-9]*/wwid r,
-  /sys/class/scsi_host/ r,
-  /sys/devices/**/scsi_host/host[0-9]*/proc_name r,
-  /sys/devices/**/usb[0-9]*/**/{idVendor,idProduct,bcdDevice} r,
-  /dev/nvme[0-9]* r,
-  /dev/sd[a-z] r,
-
-  # Repeated SMART polls map the helper's C/C++ runtime and read the drive
-  # database and block-device metadata. These observed read-only accesses
-  # otherwise dominate the discovery log on every collection interval.
-  /nix/store/????????????????????????????????-glibc-*/lib/lib{c,m}.so* mr,
-  /nix/store/????????????????????????????????-gcc-*-lib/lib/libstdc++.so* mr,
-  /nix/store/????????????????????????????????-gcc-*-libgcc/lib/libgcc_s.so* mr,
-  @smartmontoolsPackage@/share/smartmontools/drivedb.h r,
+  /sys/devices/**/block/**/uevent r,
   /run/udev/data/b[0-9]*:[0-9]* r,
-  /dev/ r,
-
-  # The SMART input invokes only the dedicated NixOS capability wrapper and
-  # its pinned smartctl target.  Preserve the profile across that narrow
-  # helper chain instead of accepting AppArmor-generated `null-` child
-  # profiles, which would provide no useful path for later enforcement.
-  /run/wrappers/wrappers.*/smartctl-telegraf ix,
-  @smartmontoolsPackage@/bin/smartctl ix,
 }

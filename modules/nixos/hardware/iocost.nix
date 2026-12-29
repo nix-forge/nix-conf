@@ -8,7 +8,7 @@
 let
   writeShellScript = myLib.writers.writeShellScript { inherit pkgs; };
   cfg = config.hardware.ioCost;
-  runtime = (import ../../../flake/runtime-packages.nix { inherit pkgs; }).adaptiveIoCost;
+  runtime = (import ../.runtime-packages.nix pkgs).adaptiveIoCost;
   policy = (pkgs.formats.json { }).generate "adaptive-iocost.json" {
     patterns = cfg.kernelDevicePatterns;
     cgroupRoot = "/sys/fs/cgroup";

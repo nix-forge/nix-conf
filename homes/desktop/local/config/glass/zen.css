@@ -1,0 +1,151 @@
+/* -- Window frame and tab sidebar -- */
+
+#main-window[windowtype="navigator:browser"] {
+  --zen-themed-toolbar-bg-transparent: transparent !important;
+}
+
+#zen-main-app-wrapper {
+  background: var(--glass-key) !important;
+}
+
+#zen-browser-background,
+#zen-toolbar-background,
+.zen-toolbar-background {
+  --zen-main-browser-background: transparent !important;
+  --zen-main-browser-background-old: transparent !important;
+  --zen-main-browser-background-toolbar: transparent !important;
+  --zen-main-browser-background-toolbar-old: transparent !important;
+}
+
+#zen-workspaces-button {
+  background-color: transparent !important;
+}
+
+/* The generated theme draws the icon of an open button black. */
+toolbar
+  .toolbarbutton-1:is([open], [checked])
+  > :is(.toolbarbutton-icon, .toolbarbutton-text, .toolbarbutton-badge-stack) {
+  fill: currentColor !important;
+}
+
+/* Page cards: opaque below the page too, for a tab that has painted nothing. */
+#tabbrowser-tabpanels .browserSidebarContainer {
+  background-color: #000000;
+  box-shadow: none !important;
+}
+
+/* The active tab and the address field are toolbar capsules, other tabs are bare. */
+.tabbrowser-tab:not([zen-essential="true"]) > .tab-stack > .tab-background,
+#tabs-newtab-button,
+#urlbar:not([breakout-extend]) > .urlbar-background,
+#urlbar-container:has(> #urlbar[zen-floating-urlbar="true"]) {
+  border-radius: 999px !important;
+  corner-shape: round !important;
+}
+
+.tabbrowser-tab:not([zen-essential="true"]):is(
+    [visuallyselected],
+    [multiselected]
+  )
+  > .tab-stack
+  > .tab-background,
+#tabs-newtab-button[in-urlbar],
+#urlbar:not([breakout-extend]) > .urlbar-background {
+  background: var(--glass-fill) !important;
+  box-shadow: var(--glass-rim) !important;
+}
+
+.tabbrowser-tab:not(
+    [zen-essential="true"],
+    [visuallyselected],
+    [multiselected]
+  ):hover
+  > .tab-stack
+  > .tab-background {
+  background: var(--glass-hover) !important;
+}
+
+/* Essentials keep their tiles; the selected one gets the capsule's fill and rim. */
+.tabbrowser-tab[zen-essential="true"] > .tab-stack > .tab-background {
+  background: var(--glass-hover) !important;
+  box-shadow: none !important;
+
+  &::before,
+  &::after {
+    display: none;
+  }
+}
+
+.tabbrowser-tab[zen-essential="true"]:is([visuallyselected], [multiselected])
+  > .tab-stack
+  > .tab-background {
+  background: var(--glass-fill) !important;
+  box-shadow: var(--glass-rim) !important;
+}
+
+#zenEditBookmarkPanelFaviconContainer,
+.workspace-trigger,
+#editBMPanel_workspaceList {
+  background-color: rgb(255 255 255 / 0.08) !important;
+}
+
+/* An unfocused window is flat: no rim, a faint fill, grey icons. */
+:root:-moz-window-inactive {
+  --glass-fill: rgb(255 255 255 / 0.04);
+  --glass-rim: none;
+
+  .tab-icon-image {
+    filter: grayscale(1);
+    opacity: 0.7;
+  }
+}
+
+/* -- Surfaces over the page: the compositor cannot see through the page's own
+      pixels, so these blur it themselves -- */
+
+#urlbar[breakout-extend] > .urlbar-background {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.26) !important;
+  outline: none !important;
+  overflow: clip;
+
+  /* Larger than the bar, so the blur's dark edge is clipped away. The underlay
+     fills the transparent sidebar, whose text would otherwise show through. */
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -40px;
+    /* Darkens a white page to 78, which keeps the accent-coloured URLs at 4.5:1. */
+    background: rgb(36 36 36 / 0.81);
+    backdrop-filter: blur(14px) saturate(1.7) var(--zen-backdrop-underlay);
+  }
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: var(--glass-rim);
+  }
+
+  &:-moz-window-inactive::before {
+    background: var(--glass-flat);
+    backdrop-filter: none;
+  }
+}
+
+.urlbarView-row[selected] {
+  background: var(--glass-fill) !important;
+}
+
+:root[zen-compact-mode="true"] #navigator-toolbox .zen-toolbar-background {
+  background: rgb(32 32 32 / 0.84) !important;
+  backdrop-filter: blur(32px) saturate(3) !important;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.26) !important;
+
+  &:-moz-window-inactive {
+    background: var(--glass-flat) !important;
+    backdrop-filter: none !important;
+  }
+}

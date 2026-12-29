@@ -25,7 +25,13 @@ fn luminance(rgb: [f64; 3]) -> f64 {
         })
         .sum()
 }
-fn readable(foreground: &str, surfaces: &[String], endpoint: &str) -> Result<String> {
+// Body text is held to more than WCAG AA. The accent and destructive colours
+// are fixed system colours with white labels, so they are held to the large-text
+// and non-text threshold instead of being repainted.
+const TEXT_CONTRAST: f64 = 4.75;
+const SYSTEM_COLOR_CONTRAST: f64 = 3.0;
+
+fn readable(foreground: &str, surfaces: &[String], endpoint: &str, minimum: f64) -> Result<String> {
     let start = rgb(foreground)?;
     let end = rgb(endpoint)?;
     let surfaces = surfaces
@@ -39,7 +45,7 @@ fn readable(foreground: &str, surfaces: &[String], endpoint: &str) -> Result<Str
         let light = luminance(color);
         if surfaces
             .iter()
-            .all(|s| (light.max(*s) + 0.05) / (light.min(*s) + 0.05) >= 4.75)
+            .all(|s| (light.max(*s) + 0.05) / (light.min(*s) + 0.05) >= minimum)
         {
             return Ok(format!(
                 "#{:02x}{:02x}{:02x}",
@@ -60,8 +66,9 @@ fn correct(
     role: &str,
     surfaces: &[String],
     endpoint: &str,
+    minimum: f64,
 ) -> Result<()> {
-    let value = readable(&color(mode, role)?, surfaces, endpoint)?;
+    let value = readable(&color(mode, role)?, surfaces, endpoint, minimum)?;
     mode.insert(role.into(), Value::String(value));
     Ok(())
 }
@@ -76,20 +83,28 @@ fn run() -> Result<()> {
         .and_then(Value::as_object_mut)
         .ok_or("palette dark mode must be an object")?;
     let surfaces = [color(mode, "mSurface")?, color(mode, "mSurfaceVariant")?];
-    correct(mode, "mOnSurface", &surfaces, "#ffffff")?;
+    correct(mode, "mOnSurface", &surfaces, "#ffffff", TEXT_CONTRAST)?;
     let endpoint = color(mode, "mOnSurface")?;
-    correct(mode, "mOnSurfaceVariant", &surfaces, &endpoint)?;
+    correct(
+        mode,
+        "mOnSurfaceVariant",
+        &surfaces,
+        &endpoint,
+        TEXT_CONTRAST,
+    )?;
     for role in ["Primary", "Secondary", "Tertiary", "Error"] {
         let fill = format!("m{role}");
-        correct(mode, &fill, &surfaces, &endpoint)?;
+        let minimum = if matches!(role, "Primary" | "Error") {
+            SYSTEM_COLOR_CONTRAST
+        } else {
+            TEXT_CONTRAST
+        };
+        correct(mode, &fill, &surfaces, &endpoint, minimum)?;
         let surface = color(mode, &fill)?;
-        correct(mode, &format!("mOn{role}"), &[surface], "#000000")?;
+        correct(mode, &format!("mOn{role}"), &[surface], "#000000", minimum)?;
     }
-    mode.insert("mHover".into(), Value::String(color(mode, "mTertiary")?));
-    mode.insert(
-        "mOnHover".into(),
-        Value::String(color(mode, "mOnTertiary")?),
-    );
+    let hover = color(mode, "mHover")?;
+    correct(mode, "mOnHover", &[hover], &endpoint, TEXT_CONTRAST)?;
     let mut output = serde_json::to_vec_pretty(&palette)?;
     output.push(b'\n');
     fs::write(destination, output)?;

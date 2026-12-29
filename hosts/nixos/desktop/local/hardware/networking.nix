@@ -1,7 +1,11 @@
-{ lib, ... }:
+{ config, lib, ... }:
 let
-  network = builtins.fromJSON (builtins.readFile ../../../../shared/local/network.json);
-  sshClientCIDRs = "${network.trustedLanCIDR}, ${network.wireguardVpnCIDR}";
+  uplinks = import ./.uplinks.nix;
+  inherit (uplinks) wired;
+  sshClientCIDRs = [
+    config.site.network.trustedLanCIDR
+    config.site.network.wireguardVpnCIDR
+  ];
 in
 {
   networking = {
@@ -13,11 +17,29 @@ in
     firewall = {
       # Keep the global SSH firewall integration disabled so it cannot add a
       # public port-22 rule ahead of these source-address restrictions.
+      sourceScopedRules = {
+        ssh = {
+          interfaces = uplinks.all;
+          sources = sshClientCIDRs;
+          tcpPorts = [ 22 ];
+          comment = "allow SSH from trusted LAN and VPN";
+        };
+        ssh-ml-dsa = {
+          interfaces = uplinks.all;
+          sources = sshClientCIDRs;
+          tcpPorts = [ config.services.sshPostQuantum.port ];
+          comment = "allow ML-DSA SSH from trusted LAN and VPN";
+        };
+        ssh-ula = {
+          interfaces = uplinks.all;
+          sources = [ "fc00::/7" ];
+          tcpPorts = [ 22 ];
+          comment = "allow SSH from ULA networks";
+        };
+      };
       extraInputRules = ''
-        iifname { "enp13s0", "wlan0" } ip saddr { ${sshClientCIDRs} } tcp dport 22 accept comment "allow SSH from trusted LAN and VPN"
-        iifname { "enp13s0", "wlan0" } ip6 saddr fc00::/7 tcp dport 22 accept comment "allow SSH from ULA networks"
-        iifname { "enp13s0", "wlan0" } ip saddr ${network.trustedLanCIDR} udp sport 5353 udp dport 5353 accept comment "allow LAN mDNS replies for MacBook lookup"
-        iifname { "enp13s0", "wlan0" } ip6 saddr fe80::/10 udp sport 5353 udp dport 5353 accept comment "allow link-local mDNS replies for MacBook lookup"
+        iifname { ${uplinks.nftNames} } ip saddr ${config.site.network.trustedLanCIDR} udp sport 5353 udp dport 5353 accept comment "allow LAN mDNS replies for MacBook lookup"
+        iifname { ${uplinks.nftNames} } ip6 saddr fe80::/10 udp sport 5353 udp dport 5353 accept comment "allow link-local mDNS replies for MacBook lookup"
       '';
     };
 
@@ -45,12 +67,29 @@ in
 
   systemd.network = {
     enable = true;
-    # Only homelab listeners wait for the wired address; a disconnected cable
-    # or slow Wi-Fi scan must not hold up the rest of the desktop.
-    wait-online.enable = false;
+    # PCI bus numbers, and the names derived from them, shift when an expansion
+    # card is added or removed. This board has one Realtek port, so its driver
+    # identifies it.
+    links."10-${wired}" = {
+      matchConfig = {
+        Type = "ether";
+        Driver = "r8169";
+      };
+      linkConfig = {
+        NamePolicy = "";
+        Name = wired;
+      };
+    };
+    # Network clients need a usable address, but either uplink can provide it.
+    # Bound their startup wait when the desktop is disconnected.
+    wait-online = {
+      anyInterface = true;
+      timeout = 25;
+      extraArgs = map (name: "--interface=${name}:routable") uplinks.all ++ [ "--ipv4" ];
+    };
     networks = {
       "30-wired-networks" = {
-        matchConfig.Name = "enp13s0";
+        matchConfig.Name = wired;
         linkConfig.RequiredForOnline = "no";
         networkConfig = {
           MulticastDNS = "resolve";

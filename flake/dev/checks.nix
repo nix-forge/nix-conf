@@ -6,13 +6,12 @@ _: {
           source = pkgs.lib.fileset.toSource {
             root = ../..;
             fileset = pkgs.lib.fileset.unions [
-              ../../.stylelintrc.json
+              ../../.config/stylelint.json
               (pkgs.lib.fileset.unions (
                 map (pkgs.lib.fileset.fileFilter (file: file.hasExt "css")) [
                   ../../hosts
                   ../../homes
                   ../../modules
-                  ../../site
                 ]
               ))
             ];
@@ -26,7 +25,7 @@ _: {
               # Nix builder/activation callers and rendered fragments provide external variables.
               # shellcheck disable=SC2154
               cd @source@ || exit
-              stylelint --config .stylelintrc.json --max-warnings 0 '**/*.css'
+              stylelint --config .config/stylelint.json --config-basedir . --max-warnings 0 '**/*.css'
               touch "$out"
             '';
           } { inherit source; }
@@ -37,14 +36,14 @@ _: {
           source = pkgs.lib.fileset.toSource {
             root = ../..;
             fileset = pkgs.lib.fileset.unions [
-              ../../.swift-format
+              ../../modules/.swift-format
               (pkgs.lib.fileset.fileFilter (file: file.hasExt "swift") ../../modules)
             ];
           };
         in
         pkgs.runCommand "swift-quality" { nativeBuildInputs = [ pkgs.swift-format ]; } ''
           cd ${source}
-          swift-format lint --configuration .swift-format --parallel --recursive --strict modules
+          swift-format lint --configuration modules/.swift-format --parallel --recursive --strict modules
           touch "$out"
         '';
 
@@ -53,14 +52,14 @@ _: {
           source = pkgs.lib.fileset.toSource {
             root = ../..;
             fileset = pkgs.lib.fileset.unions [
-              ../../.luacheckrc
+              ../../.config/luacheckrc
               (pkgs.lib.fileset.fileFilter (file: file.hasExt "lua") ../../modules)
             ];
           };
         in
         pkgs.runCommand "lua-quality" { nativeBuildInputs = [ pkgs.luaPackages.luacheck ]; } ''
           cd ${source}
-          luacheck --config .luacheckrc modules
+          luacheck --config .config/luacheckrc modules
           touch "$out"
         '';
 

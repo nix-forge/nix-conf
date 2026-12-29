@@ -1,0 +1,38 @@
+/* Liquid Glass, GTK 3: menus only. The compositor replaces the key by the material
+ * and adds rim, outline and shadow. GTK 3 popovers are subsurfaces of an opaque
+ * window, so they stay opaque. GTK 4 reads this too and has no such nodes: its
+ * menus are popovers of the class "menu", which must not get the key twice. */
+menu {
+  margin: 0;
+  background-color: @glass_key;
+  background-image: none;
+  border: none;
+  border-radius: 13px;
+}
+
+/* The clear shadow is the menu's margin; the compositor's shadow needs it. */
+.csd.popup decoration,
+.csd.popup decoration:backdrop {
+  border-radius: 13px;
+  box-shadow: 0 4px 16px 3px transparent;
+}
+
+/* Row radius = 13px outer radius less the 6px padding. */
+menu menuitem {
+  border-radius: 7px;
+}
+
+/* Tooltips are popups too, and their theme colour is a translucent black. */
+tooltip.background {
+  background-color: mix(@window_bg_color, @window_fg_color, 0.15);
+}
+
+menu separator {
+  background-color: alpha(white, 0.14);
+}
+
+/* Scroll arrows of long menus would paint a second layer over the key. */
+menu > arrow {
+  background-color: transparent;
+  border-color: transparent;
+}

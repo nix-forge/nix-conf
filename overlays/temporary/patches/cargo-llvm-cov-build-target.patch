@@ -1,0 +1,18 @@
+--- a/tests/test.rs
++++ b/tests/test.rs
+@@ -489,6 +489,7 @@
+         .arg("--remap-path-prefix")
+         .current_dir(workspace_root.path())
+         .env("CARGO_UNSTABLE_BUILD_DIR_NEW_LAYOUT", "true")
++        .env_remove("CARGO_BUILD_TARGET")
+         .assert_success();
+ 
+     if build_context::TARGET != build_context::HOST {
+@@ -545,6 +546,7 @@
+             .arg("--remap-path-prefix")
+             .env("RUSTFLAGS", "--cfg second_build")
+             .env("CARGO_UNSTABLE_BUILD_DIR_NEW_LAYOUT", "true")
++            .env_remove("CARGO_BUILD_TARGET")
+             .current_dir(workspace_root.path())
+             .assert_success()
+             .stderr_not_contains("out-aabb.exe")

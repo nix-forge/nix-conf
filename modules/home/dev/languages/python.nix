@@ -5,6 +5,7 @@
     uv
     ruff
     ty
+    bandit
 
     mypy
     pyright

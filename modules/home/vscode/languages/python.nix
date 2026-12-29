@@ -4,22 +4,17 @@
   pkgs,
   ...
 }:
-let
-  catalogExtensions = config.lib.vscode.catalogExtensions;
-in
 {
   imports = [ ../default.nix ];
+  programs.vscode.catalogExtensionIds = [
+    "ms-python.python"
+    "charliermarsh.ruff"
+    "astral-sh.ty"
+  ];
   programs.vscode.profiles.default = {
     # Retain the newer Python client. Interpreters stay project-owned and
     # ty/Ruff use explicit Nix executables below; no implicit Pylance pack.
-    extensions = catalogExtensions [
-      "ms-python.python"
-      "ms-python.debugpy"
-
-      "charliermarsh.ruff"
-      "astral-sh.ty"
-
-    ];
+    extensions = [ pkgs.vscode-extensions.ms-python.debugpy ];
 
     userSettings = {
       "[python]" = {
@@ -40,9 +35,12 @@ in
 
       "ruff.path" = [ (lib.getExe pkgs.ruff) ];
       "ty.path" = [ (lib.getExe pkgs.ty) ];
+      "ty.diagnosticMode" = "openFilesOnly";
       # Project Ruff configuration owns lint rules; do not hide diagnostics globally.
       "ruff.configurationPreference" = "filesystemFirst";
       "python.languageServer" = "None"; # using ty instead
+      "python.experiments.enabled" = false;
+      "python.testing.autoTestDiscoverOnSaveEnabled" = false;
 
       "python.terminal.activateEnvironment" = !config.programs.direnv.enable;
     };

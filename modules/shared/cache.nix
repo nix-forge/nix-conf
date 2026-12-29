@@ -1,26 +1,5 @@
 let
-  providers = {
-    nix-community = {
-      url = "https://nix-community.cachix.org";
-      key = "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs=";
-    };
-    hyprland = {
-      url = "https://hyprland.cachix.org";
-      key = "hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc=";
-    };
-    cuda = {
-      url = "https://cache.nixos-cuda.org";
-      key = "cache.nixos-cuda.org:74DUi4Ye579gUqzH4ziL9IyiJBlDpMRn9MBN8oNan9M=";
-    };
-    noctalia = {
-      url = "https://noctalia.cachix.org";
-      key = "noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4=";
-    };
-    raspberry-pi = {
-      url = "https://nixos-raspberrypi.cachix.org";
-      key = "nixos-raspberrypi.cachix.org-1:4iMO9LXa8BqhU+Rpg6LQKiGa2lsNh/j2oiYLNOQ5sPI=";
-    };
-  };
+  providers = import ./.cache-providers.nix;
 
   # These are host/client-wide trust decisions, not derivation properties.
   # Keep the reviewed providers explicit; never import an input's trust keys.
@@ -57,22 +36,6 @@ let
         cuda.enable = lib.mkDefault (
           pkgs.stdenv.hostPlatform.isLinux
           && ((pkgs.config.cudaSupport or false) || lib.any (homeUsesCache "cuda" (_: false)) homes)
-        );
-        hyprland.enable = lib.mkDefault (
-          pkgs.stdenv.hostPlatform.isLinux
-          && (
-            (config.programs.hyprland.enable or false)
-            || (config.programs.hyprlock.enable or false)
-            || (config.wayland.windowManager.hyprland.enable or false)
-            || lib.any (homeUsesCache "hyprland" (
-              home:
-              (home.wayland.windowManager.hyprland.enable or false) || (home.programs.hyprlock.enable or false)
-            )) homes
-          )
-        );
-        noctalia.enable = lib.mkDefault (
-          (config.programs.noctalia.enable or false)
-          || lib.any (homeUsesCache "noctalia" (home: home.programs.noctalia.enable or false)) homes
         );
         raspberry-pi.enable = lib.mkDefault false;
       };
@@ -135,7 +98,7 @@ in
       ...
     }@args:
     let
-      hostManagesCaches = args ? osConfig && args.osConfig.nix ? caches;
+      hostManagesCaches = (args.osConfig or null) != null && args.osConfig.nix ? caches;
     in
     {
       imports = [ policy ];

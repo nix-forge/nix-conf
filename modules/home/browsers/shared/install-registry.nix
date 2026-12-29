@@ -3,7 +3,7 @@
     type = lib.types.package;
     internal = true;
     readOnly = true;
-    default = (import ../../../../flake/runtime-packages.nix { inherit pkgs; }).geckoInstallRegistry;
+    default = pkgs.workstation-runtime.geckoInstallRegistry;
     description = "Helper that points Gecko installation IDs at a managed profile.";
   };
 }

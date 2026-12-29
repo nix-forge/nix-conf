@@ -286,6 +286,7 @@ fn seed(p: &WindowsControlPolicy) -> Result {
     for (src, dst) in [
         (&p.bootstrap_script, "Bootstrap.ps1"),
         (&p.baseline_test, "Test-Baseline.ps1"),
+        (&p.guest_baseline, "Baseline.json"),
         (&p.authorized_keys_file, "authorized_keys"),
         (&p.autologon_archive, "AutoLogon.zip"),
     ] {

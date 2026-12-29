@@ -86,10 +86,9 @@ in
       linkApps.enable = lib.mkDefault false;
     };
 
-    home.activation.waitForCopiedVorssaintApp = lib.mkIf cfg.startAtLogin (
-      lib.hm.dag.entryBetween [ "setupLaunchAgents" ] [ "copyApps" ] ''
-        run /bin/wait4path ${lib.escapeShellArg appPath}
-      ''
+    # Order agent setup after the copy. The agent waits for the path at login.
+    home.activation.setupLaunchAgents = lib.mkIf cfg.startAtLogin (
+      lib.hm.dag.entryAfter [ "copyApps" ] (lib.mkDefault "")
     );
 
     launchd.agents.vorssaint = lib.mkIf cfg.startAtLogin {

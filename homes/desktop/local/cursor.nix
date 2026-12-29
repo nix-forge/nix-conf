@@ -31,8 +31,7 @@ in
 
   # The reusable Hyprland display-scaling module derives the size from this
   # desktop's output scale; this local file selects the package and theme.
-  # `local/hyprland.nix` renders these resolved Stylix cursor values into the
-  # existing UWSM environment template with `lib.replaceVars`.
+  # `local/hyprland.nix` passes the theme name to the UWSM environment.
 
   home.sessionVariables = {
     HYPRCURSOR_THEME = cursorTheme;

@@ -113,6 +113,7 @@ virsh_policy! {
         pub disk_size_gi_b: u64,
         pub download_page: String,
         pub env: String,
+        pub guest_baseline: String,
         pub guest_name: String,
         pub guest_uuid: String,
         pub image_name: String,

@@ -259,7 +259,10 @@ let
   defaultsToDelete = (lib.optionals cfg.cleanupLegacyDefaults obsoleteDefaults) ++ inactiveDefaults;
 in
 {
-  imports = [ (fixes.apply "darwin-app-management-consent" inputs.nix-darwin) ];
+  imports = [
+    ./application-lifecycle.nix
+    (fixes.apply "darwin-app-management-consent" inputs.nix-darwin)
+  ];
 
   options.macos.preferences = {
     enable = mkEnableOption "opinionated, typed macOS preferences" // {
@@ -339,7 +342,13 @@ in
 
     screenshotDirectory = mkOption {
       type = types.strMatching "^/.*";
-      default = "${config.users.users.${config.system.primaryUser}.home}/Pictures/Screenshots";
+      # The assertion below reports a missing primary user.
+      default =
+        if config.system.primaryUser == null then
+          "/var/empty"
+        else
+          "${config.users.users.${config.system.primaryUser}.home}/Pictures/Screenshots";
+      defaultText = lib.literalExpression ''"''${primary user's home}/Pictures/Screenshots"'';
       description = "Absolute directory used by the macOS screenshot tools.";
     };
 
@@ -359,8 +368,12 @@ in
 
     cleanupLegacyDefaults = mkOption {
       type = types.bool;
-      default = true;
-      description = "Delete obsolete preferences previously written by the Home Manager module.";
+      default = false;
+      description = ''
+        Delete preferences that earlier revisions of this configuration wrote,
+        including some Safari, Finder, Mail and Software Update keys. Enable it
+        only on an installation that ran those revisions.
+      '';
     };
 
     customUserPreferences = mkOption {
@@ -377,6 +390,13 @@ in
   };
 
   config = mkIf cfg.enable {
+    assertions = [
+      {
+        assertion = config.system.primaryUser != null;
+        message = "macos.preferences writes per-user defaults: set system.primaryUser to the account that should receive them, or set macos.preferences.enable = false.";
+      }
+    ];
+
     system.defaults = {
       SoftwareUpdate.AutomaticallyInstallMacOSUpdates = lib.mkDefault true;
 

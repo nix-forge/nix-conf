@@ -21,7 +21,7 @@ fn plan(p: &Value) -> Result<Value> {
     if identity(&fs::canonicalize(profile)?.to_string_lossy())?
         != identity(&current.to_string_lossy())?
     {
-        return fail("System activation is not settled; refusing generation retirement");
+        return deferred("System activation is not settled; refusing generation retirement");
     }
     let mut protected = std::collections::BTreeSet::from([
         current.to_string_lossy().into_owned(),
@@ -105,7 +105,21 @@ fn main() {
             .iter()
             .find(|v| ["plan", "apply", "retire"].contains(&v.as_str()))
             .ok_or_else(|| usage_error("Choose plan/apply/retire"))?;
-        let mut reviewed = plan(&p)?;
+        // A generation built for the next boot leaves the host unsettled until
+        // it is activated or booted. The scheduled run then ends without a
+        // receipt or a pin; plan and apply keep refusing.
+        let postponed = |e: Box<dyn std::error::Error>| -> Result<i32> {
+            if command == "retire" && e.is::<Deferred>() {
+                println!("{}", json!({"status":"deferred","reason":e.to_string()}));
+                Ok(0)
+            } else {
+                Err(e)
+            }
+        };
+        let mut reviewed = match plan(&p) {
+            Ok(v) => v,
+            Err(e) => return postponed(e),
+        };
         if command == "plan" {
             save(state(&p, "generation-plan.json"), &reviewed, 0o600)?;
             println!("{reviewed}");
@@ -115,7 +129,10 @@ fn main() {
             reviewed = read(option(&a, "--plan").ok_or("Supply the exact reviewed --plan file")?)?;
         }
         let _lock = existing_lock(s(&p["bulkLock"]), false)?;
-        let current = plan(&p)?;
+        let current = match plan(&p) {
+            Ok(v) => v,
+            Err(e) => return postponed(e),
+        };
         if current["fingerprint"] != reviewed["fingerprint"] {
             return fail("Generation plan changed; review a fresh plan");
         }

@@ -1,8 +1,0 @@
-{
-  "extends": "../../../../tsconfig.json",
-  "compilerOptions": {
-    "types": [],
-    "lib": ["ES2024"]
-  },
-  "include": ["./application-paths.js", "./jxa.d.ts"]
-}
