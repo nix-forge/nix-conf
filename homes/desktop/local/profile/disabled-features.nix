@@ -1,6 +1,1 @@
-{
-  disabledModules = [
-    ../../../../modules/home/dev/containers.nix
-    ../../../../modules/home/vscode/languages/docker.nix
-  ];
-}
+{ stylix.targets.gtk.flatpakSupport.enable = false; }

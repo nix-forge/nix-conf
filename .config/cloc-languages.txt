@@ -1,0 +1,3 @@
+Linux Rules
+    filter remove_matches ^\s*#
+    3rd_gen_scale 1.00

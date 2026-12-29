@@ -37,37 +37,28 @@ in
         evalChecks.valid = output.schema == 1 && builtins.isList output.checks;
       };
     };
+    overrides = {
+      version = 1;
+      doc = "Registered deviations from upstream, with the reason for each and when to remove it. `just overrides` prints them.";
+      inventory = output: {
+        children = builtins.mapAttrs (_: override: {
+          what = "upstream ${override.kind}";
+          shortDescription = override.reason;
+          evalChecks = {
+            isUsed = override.usedIn != [ ];
+            isReviewed = override.reviewed || !override.active;
+          };
+        }) output;
+      };
+    };
     ciChecks = inputs.flake-schemas.exportedSchemas.checks;
     lintChecks = inputs.flake-schemas.exportedSchemas.checks;
     hostedLintChecks = inputs.flake-schemas.exportedSchemas.checks;
-
-    deploy = attrsetSchema {
-      doc = "deploy-rs nodes; full node and activation validation is provided by checks.x86_64-linux.deploy-schema and deploy-activate.";
-      what = "deploy-rs configuration";
-      childWhat = "deploy-rs node collection";
-    };
 
     modules = attrsetSchema {
       doc = "nix-config-framework module catalog; exported module leaves also receive isFunctionOrAttrs flake checks.";
       what = "module catalog";
       childWhat = "platform module catalog";
-    };
-
-    nixSeal = {
-      version = 1;
-      doc = "Public nix-seal administrator catalog and preparation metadata. Private identities and plaintext are never flake outputs.";
-      inventory = output: {
-        what = "public nix-seal policy catalog";
-        evalChecks.isAttributeSet = builtins.isAttrs output;
-        children = builtins.mapAttrs (name: value: {
-          what = "nix-seal ${name}";
-          evalChecks.valid =
-            if name == "defaultConfiguration" then
-              value == null || builtins.isString value
-            else
-              builtins.isAttrs value;
-        }) output;
-      };
     };
   };
 }

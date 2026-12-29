@@ -1,17 +1,7 @@
-{
-  config,
-  lib,
-  pkgs,
-  ...
-}:
-let
-  catalogExtensions = config.lib.vscode.catalogExtensions;
-in
-{
+{ lib, pkgs, ... }: {
   imports = [ ../default.nix ];
+  programs.vscode.catalogExtensionIds = [ "mads-hartmann.bash-ide-vscode" ];
   programs.vscode.profiles.default = {
-    extensions = catalogExtensions [ "mads-hartmann.bash-ide-vscode" ];
-
     userSettings = {
       "[shellscript]" = {
         "editor.tabSize" = 2;
@@ -20,6 +10,8 @@ in
       };
 
       "bashIde.shellcheckPath" = lib.getExe pkgs.shellcheck;
+      # Analyze open and sourced files without crawling unopened templates and build outputs.
+      "bashIde.backgroundAnalysisMaxFiles" = 0;
       "bashIde.shfmt.path" = lib.getExe pkgs.shfmt;
       # Respect project .editorconfig; these options match the existing shell style.
       "bashIde.shfmt.binaryNextLine" = true;

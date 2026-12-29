@@ -13,11 +13,6 @@ on:
         required: false
         default: false
         type: boolean
-      use_nix_cache:
-        description: Enable the bounded GitHub Nix store cache for a manual benchmark.
-        required: false
-        default: false
-        type: boolean
   merge_group:
     types: [checks_requested]
 concurrency:
@@ -27,12 +22,10 @@ permissions: {}
 env:
   # Reviewed runner policy; flake-supplied settings remain untrusted.
   NIX_CONFIG: >
-    extra-substituters = https://nix-community.cachix.org https://hyprland.cachix.org https://cache.nixos-cuda.org
-    https://noctalia.cachix.org https://nixos-raspberrypi.cachix.org
+    extra-substituters = https://nix-community.cachix.org https://cache.nixos-cuda.org https://nixos-raspberrypi.cachix.org
 
     extra-trusted-public-keys = nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs=
-    hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc= cache.nixos-cuda.org:74DUi4Ye579gUqzH4ziL9IyiJBlDpMRn9MBN8oNan9M=
-    noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4= nixos-raspberrypi.cachix.org-1:4iMO9LXa8BqhU+Rpg6LQKiGa2lsNh/j2oiYLNOQ5sPI=
+    cache.nixos-cuda.org:74DUi4Ye579gUqzH4ziL9IyiJBlDpMRn9MBN8oNan9M= nixos-raspberrypi.cachix.org-1:4iMO9LXa8BqhU+Rpg6LQKiGa2lsNh/j2oiYLNOQ5sPI=
 
 jobs:
   discover:
@@ -230,12 +223,12 @@ jobs:
           persist-credentials: false
           submodules: recursive
       - name: Set up Nix
-        id: nix-setup
         uses: nix-forge/ci/actions/setup-nix@39cafa3dd86becb2690b363ac69b5a38fe191cb4 # v2.15.0
         with:
-          cache: ${{ github.event_name == 'workflow_dispatch' && inputs.use_nix_cache == true }}
+          # No trusted job saves this scope. Enable a restore only together
+          # with a default-branch job that builds and saves these checks.
+          cache: 'false'
           cache-scope: ci-native-${{ matrix.system }}
-          cache-write-mode: read-only
       # A check is skipped only if its inputs are identical to the base commit, and
       # all partitions of this system passed there. A check can change partition.
       - name: Build native flake checks
@@ -251,6 +244,45 @@ jobs:
           base-eval-timeout: '180'
           eval-batch-size: '8'
           max-jobs: '2'
+  host-eval:
+    needs: [static]
+    name: Host closure evaluation
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    # Nothing is built and import-from-derivation stays disabled, so one Linux
+    # runner evaluates the NixOS, Darwin and image targets alike.
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - name: Set up Nix
+        uses: nix-forge/ci/actions/setup-nix@39cafa3dd86becb2690b363ac69b5a38fe191cb4 # v2.15.0
+        with:
+          cache: 'false'
+          cache-scope: ci-host-eval
+      - name: Materialize flake partitions
+        uses: nix-forge/ci/actions/materialize-partitions@39cafa3dd86becb2690b363ac69b5a38fe191cb4 # v2.15.0
+      - name: Evaluate host closures and the installer image
+        run: |
+          evaluate() {
+            # Evaluation warnings repeat host and profile settings in a public
+            # log. Print the end of the output only when evaluation fails.
+            if ! nix eval --no-update-lock-file --no-allow-import-from-derivation --option eval-cores 1 \
+              "$@" 2>"$RUNNER_TEMP/host-eval.log"; then
+              tail -n 120 "$RUNNER_TEMP/host-eval.log"
+              return 1
+            fi
+            printf '\n'
+          }
+          evaluate --json .#nixosConfigurations \
+            --apply 'builtins.mapAttrs (_: host: host.config.system.build.toplevel.drvPath)'
+          evaluate --json .#darwinConfigurations \
+            --apply 'builtins.mapAttrs (_: host: host.system.drvPath)'
+          evaluate --raw .#packages.aarch64-linux.raspberry-pi-installer.drvPath
   native:
     needs: [static]
     name: Native packages (${{ matrix.label }})
@@ -374,7 +406,7 @@ jobs:
           if-no-files-found: error
   tests:
     name: Repository tests
-    needs: [static, lint, flake, native, submodule-hooks]
+    needs: [static, lint, flake, host-eval, native, submodule-hooks]
     if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -385,12 +417,14 @@ jobs:
           STATIC_RESULT: ${{ needs.static.result }}
           LINT_RESULT: ${{ needs.lint.result }}
           FLAKE_RESULT: ${{ needs.flake.result }}
+          EVAL_RESULT: ${{ needs.host-eval.result }}
           NATIVE_RESULT: ${{ needs.native.result }}
           SUBMODULE_RESULT: ${{ needs.submodule-hooks.result }}
         run: |
           test "$STATIC_RESULT" = success
           test "$LINT_RESULT" = success
           test "$FLAKE_RESULT" = success
+          test "$EVAL_RESULT" = success
           test "$SUBMODULE_RESULT" = success
           test "$NATIVE_RESULT" = success || test "$NATIVE_RESULT" = skipped
   queue-completion:
@@ -407,6 +441,7 @@ jobs:
       - static
       - submodule-hooks
       - flake
+      - host-eval
       - native
       - tests
     runs-on: ubuntu-24.04

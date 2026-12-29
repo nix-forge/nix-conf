@@ -2,13 +2,13 @@
   config,
   inputs,
   lib,
-  pkgs,
   ...
 }:
 let
   suite = config.programs.browserSuite;
   inherit (suite) scrolling;
   inherit (suite.shared) profile search;
+  mkDefaults = import ../../.mk-defaults.nix lib;
   gecko = (import ../shared/.gecko.nix { inherit lib; }) {
     inherit suite;
     browser = "zen";
@@ -20,32 +20,20 @@ in
   imports = [
     inputs.zen-browser.homeModules.beta
     ../shared
-    ./shopping.nix
-    {
-      options.programs.zen-browser.package = lib.mkOption {
-        apply =
-          package:
-          if pkgs.stdenv.hostPlatform.isDarwin && package != null then
-            (import ../../../../overlays/temporary { inherit inputs pkgs; }).apply "zen-darwin-app-metadata"
-              package
-          else
-            package;
-      };
-    }
+    ./.shopping.nix
   ];
 
   programs.zen-browser = {
-    enable = true;
-    enablePrivateDesktopEntry = true;
-    darwin.packageMode = "signed";
+    enable = lib.mkDefault true;
+    enablePrivateDesktopEntry = lib.mkDefault true;
     inherit (gecko) policies;
 
     profiles.default = {
-      id = 0;
-      isDefault = true;
-      name = "default";
+      id = lib.mkDefault 0;
+      isDefault = lib.mkDefault true;
+      name = lib.mkDefault "default";
       userContent = lib.mkAfter (builtins.readFile ../shared/emoji-presentation.css);
-      settings =
+      settings = mkDefaults (
         profile.commonSettings
         // profile.scrolling.${scrolling}
         // {
@@ -53,21 +41,12 @@ in
           "zen.window-sync.enabled" = true;
           "zen.window-sync.sync-only-pinned-tabs" = true;
           "zen.workspaces.continue-where-left-off" = true;
-        };
+        }
+      );
       search = {
-        force = true;
+        force = lib.mkDefault true;
         engines = search.commonEngines;
       };
     };
   };
-
-  # Gecko keys installs.ini by application location. Old Zen package paths can
-  # leave an installation ID pointing at a profile that Home Manager no longer
-  # registers, which makes Zen stop at its "Profile Missing" dialog. Keep the
-  # install IDs, but make each one select the declared default profile.
-  home.activation.reconcileZenInstallRegistry = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin (
-    lib.hm.dag.entryAfter [ "linkGeneration" ] ''
-      run ${gecko.reconcileInstallRegistry}
-    ''
-  );
 }

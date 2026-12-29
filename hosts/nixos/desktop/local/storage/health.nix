@@ -89,10 +89,7 @@ let
           '';
         }
         {
-          health =
-            lib.getExe'
-              (import ../../../../../flake/runtime-packages.nix { inherit pkgs; }).desktopStorageRuntime
-              "desktop-storage-health";
+          health = lib.getExe' pkgs.workstation-runtime.desktopStorageRuntime "desktop-storage-health";
           inherit policy;
         };
   };

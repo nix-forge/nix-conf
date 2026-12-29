@@ -10,13 +10,22 @@ let
   sessionRoot = "/etc/greetd/sessions";
   defaultSession = config.services.displayManager.defaultSession;
   normalUsers = builtins.attrNames (lib.filterAttrs (_: user: user.isNormalUser) config.users.users);
-  prepareCache = (import ../../../flake/runtime-packages.nix { inherit pkgs; }).tuigreetCache;
+  prepareCache = (import ../.runtime-packages.nix pkgs).tuigreetCache;
 in
 {
-  options.services.greetd.tuigreet.defaultCommand = lib.mkOption {
-    type = lib.types.nullOr lib.types.str;
-    default = null;
-    description = "Fallback session command when tuigreet has no remembered selection.";
+  options.services.greetd.tuigreet = {
+    defaultCommand = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Fallback session command when tuigreet has no remembered selection.";
+    };
+
+    timeFormat = lib.mkOption {
+      type = lib.types.str;
+      default = "%I:%M %p | %a • %h | %F";
+      example = "%H:%M | %a • %h | %F";
+      description = "Clock format shown by tuigreet, in strftime syntax.";
+    };
   };
 
   config = {
@@ -31,7 +40,7 @@ in
             (lib.getExe pkgs.tuigreet)
             "--time"
             "--time-format"
-            "%I:%M %p | %a • %h | %F"
+            config.services.greetd.tuigreet.timeFormat
             "--remember"
             "--remember-user-session"
             "--asterisks"

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wooting 80HE · @profile@</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, sans-serif;
+        --key: light-dark(#edf0f4, #232a35);
+        --changed: light-dark(#dce9ff, #263e65);
+        --border: light-dark(#b7c1cf, #526078);
+      }
+      body {
+        max-width: 58rem;
+        margin: 2rem auto;
+        padding: 0 1rem;
+      }
+      h1 {
+        font-size: 1.5rem;
+      }
+      label {
+        margin-right: 0.75rem;
+      }
+      .keyboard {
+        margin-top: 1rem;
+        overflow: auto;
+      }
+      .board {
+        min-width: 43rem;
+      }
+      .row {
+        display: flex;
+        gap: 0.25rem;
+        margin-bottom: 0.25rem;
+      }
+      .key {
+        box-sizing: border-box;
+        flex: 0 0 calc(var(--units) * 5.4% - 0.25rem);
+        display: grid;
+        place-items: center;
+        min-height: 2.4rem;
+        padding: 0.15rem;
+        border: 1px solid var(--border);
+        border-bottom-width: 3px;
+        border-radius: 0.35rem;
+        background: var(--key);
+        font-size: 0.75rem;
+        text-align: center;
+      }
+      .fn,
+      #fn-layer:checked ~ .keyboard .main {
+        display: none;
+      }
+      #fn-layer:checked ~ .keyboard .fn {
+        display: inline;
+      }
+      #fn-layer:checked ~ .keyboard .remapped {
+        background: var(--changed);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Wooting 80HE · @profile@</h1>
+    <input id="main-layer" type="radio" name="layer" checked />
+    <label for="main-layer">Main layer</label>
+    <input id="fn-layer" type="radio" name="layer" />
+    <label for="fn-layer">Fn layer</label>
+    <div class="keyboard" aria-label="ANSI keyboard layout" role="region">
+      <div class="board">@keyRows@</div>
+    </div>
+  </body>
+</html>

@@ -1,4 +1,4 @@
-{ lib, pkgs, ... }: {
+{ lib, ... }: {
   # Export host health in Prometheus format for an SSH tunnel or a future
   # local/VPN-only Prometheus instance.  Do not expose metrics to the LAN: a
   # metrics endpoint reveals installed services, mounts, and hardware state.
@@ -35,7 +35,6 @@
         internal = { };
         kernel_vmstat = { };
         mem = { };
-        smart.path_smartctl = "/run/wrappers/bin/smartctl-telegraf";
         swap = { };
         system = { };
         systemd_units = { };
@@ -48,20 +47,7 @@
     };
   };
 
-  # The SMART input needs read-only device access.  Grant it to the Telegraf
-  # service through a narrowly scoped wrapper instead of running the exporter
-  # as root.
-  security.wrappers.smartctl-telegraf = {
-    owner = "telegraf";
-    group = "telegraf";
-    capabilities = "cap_sys_admin,cap_dac_override,cap_sys_rawio+ep";
-    source = "${pkgs.smartmontools}/bin/smartctl";
-  };
-
-  # NVMe tooling is needed by Telegraf's SMART collector on this physical host.
   systemd.services.telegraf = {
-    path = lib.mkAfter [ pkgs.nvme-cli ];
-
     serviceConfig = {
       # The profile itself is defined in the desktop-local AppArmor policy
       # file and initially runs in complain mode.  Attaching by unit prevents
@@ -95,19 +81,13 @@
       SystemCallArchitectures = "native";
       UMask = "0077";
 
-      # The SMART input launches a dedicated file-capability wrapper.  Keep
-      # precisely the wrapper's four capabilities in the bounding set, and do
-      # not give Telegraf an ambient network capability.  `NoNewPrivileges`
-      # must remain false until SMART collection is split into a separate
-      # helper: true would prevent that wrapper from acquiring its file caps.
+      # No configured collector needs a capability or a privileged helper, so
+      # the service holds none and cannot gain any through execve.  nixpkgs
+      # grants CAP_NET_RAW for the ping input, which is not configured here.
+      # A collector that needs a capability must add back exactly that one.
       AmbientCapabilities = lib.mkForce "";
-      CapabilityBoundingSet = [
-        "CAP_DAC_OVERRIDE"
-        "CAP_SETPCAP"
-        "CAP_SYS_ADMIN"
-        "CAP_SYS_RAWIO"
-      ];
-      NoNewPrivileges = false;
+      CapabilityBoundingSet = "";
+      NoNewPrivileges = true;
     };
   };
 }

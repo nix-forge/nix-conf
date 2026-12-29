@@ -42,6 +42,12 @@ struct Args {
     max_pages: usize,
     max_downloads: usize,
 }
+struct Rendition {
+    url: String,
+    kind: &'static str,
+    bytes: u64,
+}
+
 struct Fetcher {
     deadline: Instant,
     provider: Provider,
@@ -142,7 +148,7 @@ impl Fetcher {
             && w * th * 5 >= h * tw * 4
             && w * th * 4 <= h * tw * 5
     }
-    fn resource<'a>(&self, item: &'a Value) -> Option<&'a Value> {
+    fn renditions(&self, item: &Value) -> Option<Vec<Rendition>> {
         if item["Rights"] != "Creative Commons Attribution 4.0 International License"
             || !truthy(&item["Credit"])
             || item["Priority"].as_f64().unwrap_or(0.0) < 80.0
@@ -167,6 +173,10 @@ impl Fetcher {
         {
             return None;
         }
+
+        let mut eligible_observation = false;
+        let mut renditions = Vec::new();
+        let host = self.provider.host;
         for asset in item["Assets"].as_array()? {
             if asset["MediaType"] != "Image"
                 || !truthy(&asset["ObservationData"]["Facility"])
@@ -174,18 +184,24 @@ impl Fetcher {
             {
                 continue;
             }
-            let Some(resources) = asset["Resources"].as_array() else {
-                continue;
-            };
-            for resource in resources {
-                if resource["ResourceType"] != "Large"
-                    || resource["MediaType"] != "Image"
+            for resource in asset["Resources"].as_array().into_iter().flatten() {
+                let Some(kind) = resource["ResourceType"].as_str() else {
+                    continue;
+                };
+                let (kind, url) = match kind {
+                    "Large" => (
+                        "large-jpeg",
+                        format!("https://cdn.{host}/archives/images/large/{id}.jpg"),
+                    ),
+                    "Original" => (
+                        "original",
+                        format!("https://{host}/media/archives/images/original/{id}.tif"),
+                    ),
+                    _ => continue,
+                };
+                if resource["MediaType"] != "Image"
                     || resource["ProjectionType"] != "Observation"
-                    || resource["URL"]
-                        != format!(
-                            "https://cdn.{}/archives/images/large/{id}.jpg",
-                            self.provider.host
-                        )
+                    || resource["URL"] != url
                 {
                     continue;
                 }
@@ -195,27 +211,51 @@ impl Fetcher {
                 let [width, height] = dimensions.as_slice() else {
                     continue;
                 };
-                let (Some(width), Some(height), Some(size)) = (
+                let (Some(width), Some(height), Some(bytes)) = (
                     width.as_u64(),
                     height.as_u64(),
                     resource["FileSize"].as_u64(),
                 ) else {
                     continue;
                 };
-                if width > 0
-                    && height > 0
-                    && size > 0
-                    && size <= LIMIT
-                    && self.geometry(width, height)
-                {
-                    return Some(resource);
+                if width < self.args.width || height < self.args.height {
+                    continue;
+                }
+                eligible_observation = true;
+                if bytes > 0 && bytes <= LIMIT && self.geometry(width, height) {
+                    renditions.push(Rendition { url, kind, bytes });
                 }
             }
         }
-        None
+        renditions.sort_by_key(|resource| resource.bytes);
+        renditions.dedup_by(|left, right| left.url == right.url);
+        eligible_observation.then_some(renditions)
     }
-    fn categories(&self, text: &str) -> Result<(BTreeSet<String>, bool)> {
-        let html = Html::parse_document(text);
+
+    fn publication_tiff(
+        &self,
+        page: &Html,
+        id: &str,
+        folder: &str,
+        kind: &'static str,
+    ) -> Option<Rendition> {
+        let path = format!("/media/archives/images/{folder}/{id}.tif");
+        let url = format!("https://{}{path}", self.provider.host);
+        let selector = Selector::parse("a[href]").ok()?;
+        page.select(&selector)
+            .any(|link| {
+                link.value()
+                    .attr("href")
+                    .is_some_and(|href| href == path || href == url)
+            })
+            .then_some(Rendition {
+                url,
+                kind,
+                bytes: LIMIT,
+            })
+    }
+
+    fn categories(&self, html: &Html) -> Result<(BTreeSet<String>, bool)> {
         let selector = |s| Selector::parse(s).map_err(|_| "invalid built-in HTML selector");
         let table = selector("table[aria-describedby=\"About the Object\"]")?;
         let row = selector("tr")?;
@@ -258,7 +298,7 @@ impl Fetcher {
         }
         Ok((categories, excluded))
     }
-    async fn render(&self, original: &Path, display: &Path) -> Result<bool> {
+    async fn render(&self, original: &Path, display: &Path) -> Result<Option<(u64, u64)>> {
         let original = original.to_str().ok_or("invalid image path")?;
         let display = display.to_str().ok_or("invalid image path")?;
         let args = [
@@ -272,22 +312,22 @@ impl Fetcher {
         .map(str::to_owned);
         let output = self.command(&args, 30).await?;
         if !output.status.success() {
-            return Ok(false);
+            return Ok(None);
         }
         let text = String::from_utf8(output.stdout)?;
         let fields: Vec<_> = text.split_whitespace().collect();
         let [width, height, orientation, format] = fields.as_slice() else {
-            return Ok(false);
+            return Ok(None);
         };
         if !["JPEG", "PNG", "TIFF", "WEBP"].contains(format) {
-            return Ok(false);
+            return Ok(None);
         }
         let (mut width, mut height) = (width.parse()?, height.parse()?);
         if ["LeftTop", "RightTop", "RightBottom", "LeftBottom"].contains(orientation) {
             std::mem::swap(&mut width, &mut height);
         }
         if !self.geometry(width, height) {
-            return Ok(false);
+            return Ok(None);
         }
         let args = [
             "magick",
@@ -318,7 +358,12 @@ impl Fetcher {
             display,
         ]
         .map(str::to_owned);
-        Ok(self.command(&args, 120).await?.status.success())
+        Ok(self
+            .command(&args, 120)
+            .await?
+            .status
+            .success()
+            .then_some((width, height)))
     }
     fn load(&self, path: &Path) -> Result<Value> {
         if !path.exists() {
@@ -400,6 +445,7 @@ impl Fetcher {
             .tempdir_in(&self.args.directory)?;
         let scratch = scratch.path();
         let mut inspections = 0;
+        let mut downloads = 0;
         for _ in 0..self.args.max_pages {
             let page_file = scratch.join("page.json");
             self.fetch(
@@ -426,7 +472,7 @@ impl Fetcher {
             }
             candidates.shuffle(&mut rand::rng());
             for item in candidates {
-                let Some(resource) = self.resource(&item) else {
+                let Some(feed_renditions) = self.renditions(&item) else {
                     continue;
                 };
                 let id = item["ID"].as_str().ok_or("invalid source identifier")?;
@@ -455,7 +501,7 @@ impl Fetcher {
                     Self::seen(&mut state, id)?;
                     continue;
                 }
-                if inspections >= self.args.max_downloads {
+                if inspections >= self.args.max_downloads || downloads >= self.args.max_downloads {
                     break;
                 }
                 inspections += 1;
@@ -466,22 +512,53 @@ impl Fetcher {
                     2 * 1024 * 1024,
                 )
                 .await?;
-                let (categories, excluded) = self.categories(&fs::read_to_string(detail)?)?;
-                if excluded || !categories.iter().any(|s| enabled.contains(s)) {
-                    continue;
-                }
+                let (categories, renditions) = {
+                    let page = Html::parse_document(&fs::read_to_string(detail)?);
+                    let (categories, excluded) = self.categories(&page)?;
+                    if excluded || !categories.iter().any(|s| enabled.contains(s)) {
+                        continue;
+                    }
+                    let mut renditions = feed_renditions;
+                    if self.args.width.max(self.args.height) <= 4000 {
+                        renditions.extend(self.publication_tiff(
+                            &page,
+                            id,
+                            "publicationtiff",
+                            "publication-tiff-4k",
+                        ));
+                    }
+                    renditions.extend(self.publication_tiff(
+                        &page,
+                        id,
+                        "publicationtiff10k",
+                        "publication-tiff-10k",
+                    ));
+                    (categories, renditions)
+                };
                 let original = scratch.join("original");
                 let display = scratch.join("display.jpg");
-                self.fetch(
-                    resource["URL"].as_str().ok_or("missing media URL")?,
-                    &original,
-                    LIMIT,
-                )
-                .await?;
-                if !self.render(&original, &display).await? {
-                    eprintln!("Skipping an invalid astronomy image.");
-                    continue;
+                let mut selected = None;
+                for rendition in renditions {
+                    if downloads >= self.args.max_downloads {
+                        break;
+                    }
+                    downloads += 1;
+                    if let Err(error) = self.fetch(&rendition.url, &original, LIMIT).await {
+                        eprintln!("Skipping {id} {}: {error}", rendition.kind);
+                        continue;
+                    }
+                    if let Some((width, height)) = self.render(&original, &display).await? {
+                        selected = Some((rendition, width, height));
+                        break;
+                    }
+                    eprintln!(
+                        "Skipping {id} {}: decoded image does not meet wallpaper requirements",
+                        rendition.kind
+                    );
                 }
+                let Some((rendition, source_width, source_height)) = selected else {
+                    continue;
+                };
                 let mut hash = Sha256::new();
                 let mut input = fs::File::open(&display)?;
                 let mut buffer = [0; 64 * 1024];
@@ -492,10 +569,29 @@ impl Fetcher {
                     }
                     hash.update(&buffer[..size]);
                 }
-                let checksum = format!("{}", base16ct::HexDisplay(&hash.finalize()));
+                let checksum = format!("{:x}", base16ct::HexDisplay(&hash.finalize()));
                 let destination = self.args.directory.join(format!("{prefix}{checksum}.jpg"));
                 let sidecar = PathBuf::from(format!("{}.json", destination.display()));
-                let metadata = json!({"connection":self.args.connection,"wallpaper_categories":categories.iter().map(|s|format!("space/{s}")).collect::<Vec<_>>(),"source":item.get("Creator").cloned().unwrap_or_else(||Value::String(self.args.connection.clone())),"source_id":id,"source_page":item["ReferenceURL"],"title":item["Title"],"credit":item["Credit"],"license":"CC BY 4.0","license_url":"https://creativecommons.org/licenses/by/4.0/","url":resource["URL"],"original_width":resource["Dimensions"][0],"original_height":resource["Dimensions"][1],"width":self.args.width,"height":self.args.height,"sha256":checksum,"retrieved_at":time::OffsetDateTime::now_utc().format(&time::format_description::well_known::Rfc3339)?,"conversion":"Centered crop and downsample to sRGB JPEG"});
+                let metadata = json!({
+                    "connection": self.args.connection,
+                    "wallpaper_categories": categories.iter().map(|category| format!("space/{category}")).collect::<Vec<_>>(),
+                    "source": item.get("Creator").cloned().unwrap_or_else(|| Value::String(self.args.connection.clone())),
+                    "source_id": id,
+                    "source_page": item["ReferenceURL"],
+                    "title": item["Title"],
+                    "credit": item["Credit"],
+                    "license": "CC BY 4.0",
+                    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+                    "url": rendition.url,
+                    "rendition": rendition.kind,
+                    "original_width": source_width,
+                    "original_height": source_height,
+                    "width": self.args.width,
+                    "height": self.args.height,
+                    "sha256": checksum,
+                    "retrieved_at": time::OffsetDateTime::now_utc().format(&time::format_description::well_known::Rfc3339)?,
+                    "conversion": "Centered crop and downsample to sRGB JPEG",
+                });
                 let mut metadata_file = tempfile::NamedTempFile::new_in(scratch)?;
                 serde_json::to_writer(&mut metadata_file, &metadata)?;
                 writeln!(metadata_file)?;
@@ -525,7 +621,7 @@ impl Fetcher {
             }
             state["cursor"] = Value::String(next);
             self.save(&state_path, &state)?;
-            if inspections >= self.args.max_downloads {
+            if inspections >= self.args.max_downloads || downloads >= self.args.max_downloads {
                 break;
             }
         }

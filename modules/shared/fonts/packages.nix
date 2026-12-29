@@ -32,36 +32,117 @@ let
         name = "Noto Color Emoji";
       };
     };
-    fallbacks = fonts: {
-      serif = [
-        fonts.serif.name
-        "Noto Serif CJK SC"
-        "Noto Serif CJK TC"
-        "Noto Serif CJK HK"
-        "Noto Serif CJK JP"
-        "Noto Serif CJK KR"
-        fonts.emoji.name
+    # Han characters share code points but differ in shape between regions. The
+    # fallbacks below start with Simplified Chinese; text tagged with another
+    # language prefers its own region. `contains` also accepts a country, as in
+    # "ja-jp", but would let a plain "zh" match every Chinese region.
+    cjk = {
+      styles = [
+        "Sans"
+        "Serif"
+        "Sans Mono"
       ];
-      sansSerif = [
-        fonts.sansSerif.name
-        "Noto Sans CJK SC"
-        "Noto Sans CJK TC"
-        "Noto Sans CJK HK"
-        "Noto Sans CJK JP"
-        "Noto Sans CJK KR"
-        fonts.emoji.name
+      defaultRegion = "SC";
+      languages = [
+        {
+          lang = "ja";
+          compare = "contains";
+          region = "JP";
+        }
+        {
+          lang = "ko";
+          compare = "contains";
+          region = "KR";
+        }
+        {
+          lang = "zh-tw";
+          compare = "eq";
+          region = "TC";
+        }
+        {
+          lang = "zh-hant";
+          compare = "eq";
+          region = "TC";
+        }
+        {
+          lang = "zh-hk";
+          compare = "eq";
+          region = "HK";
+        }
+        {
+          lang = "zh-mo";
+          compare = "eq";
+          region = "HK";
+        }
       ];
-      monospace = [
-        fonts.monospace.name
-        "Noto Sans Mono CJK SC"
-        "Noto Sans Mono CJK TC"
-        "Noto Sans Mono CJK HK"
-        "Noto Sans Mono CJK JP"
-        "Noto Sans Mono CJK KR"
-        fonts.emoji.name
-      ];
-      emoji = [ fonts.emoji.name ];
     };
+    fallbacks =
+      fonts:
+      let
+        cjkFamilies =
+          style:
+          map (region: "Noto ${style} CJK ${region}") [
+            "SC"
+            "TC"
+            "HK"
+            "JP"
+            "KR"
+          ];
+        # Widely used scripts that the role fonts do not cover. Without them the
+        # choice depends on which of the installed fonts sorts first.
+        scripts =
+          style:
+          map (script: "Noto ${style} ${script}") [
+            "Hebrew"
+            "Devanagari"
+            "Bengali"
+            "Tamil"
+            "Thai"
+          ];
+        # After emoji, which stay in color.
+        symbols = [
+          "Noto Sans Symbols"
+          "Noto Sans Symbols 2"
+          "Noto Sans Math"
+        ];
+      in
+      {
+        serif = [
+          fonts.serif.name
+        ]
+        ++ cjkFamilies "Serif"
+        ++ [
+          fonts.emoji.name
+          "Noto Serif"
+          "Noto Naskh Arabic"
+        ]
+        ++ scripts "Serif"
+        ++ symbols;
+        sansSerif = [
+          fonts.sansSerif.name
+        ]
+        ++ cjkFamilies "Sans"
+        ++ [
+          fonts.emoji.name
+          "Noto Sans"
+          "Noto Sans Arabic"
+        ]
+        ++ scripts "Sans"
+        ++ symbols;
+        monospace = [
+          fonts.monospace.name
+        ]
+        ++ cjkFamilies "Sans Mono"
+        ++ [
+          fonts.emoji.name
+          "Noto Sans Mono"
+          "DejaVu Sans Mono"
+          "Noto Sans Arabic"
+        ]
+        ++ scripts "Sans"
+        ++ symbols;
+        emoji = [ fonts.emoji.name ];
+      };
 
     appleDocumentFonts =
       packages: with packages.apple-fonts.assets; [
@@ -123,7 +204,6 @@ let
         ipaexfont
         hanazono
         kanji-stroke-order-font
-        xits-math
         newcomputermodern
         cm_unicode
       ];
@@ -131,17 +211,22 @@ let
       pkgs: personal: choice:
       if choice == "full" then
         [
+          # Includes STIX Two for mathematics.
           personal.google-fonts-design
           personal.mplus-outline-fonts-compatible
         ]
       else if choice == "curated" then
         [
           pkgs.mplus-outline-fonts.githubRelease
+          pkgs.stix-two
           # A small collection for hosts that do not need the complete catalog.
           (pkgs.google-fonts.override { fonts = [ "Iosevka Charon Mono" ]; })
         ]
       else
-        [ pkgs.mplus-outline-fonts.githubRelease ];
+        [
+          pkgs.mplus-outline-fonts.githubRelease
+          pkgs.stix-two
+        ];
     optionalEmoji = _pkgs: personal: [
       personal.firefox-emoji
       personal.emojione-legacy

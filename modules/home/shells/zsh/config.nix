@@ -17,6 +17,9 @@ in
 
     completionInit = ''
       autoload -U compinit
+      # compinit skips writing its dump when the directory is missing and then
+      # rescans fpath at every start. A cache directory may be wiped at any time.
+      [[ -d "''${XDG_CACHE_HOME:-$HOME/.cache}/zsh" ]] || mkdir -p -- "''${XDG_CACHE_HOME:-$HOME/.cache}/zsh"
       compinit -d "''${XDG_CACHE_HOME:-$HOME/.cache}/zsh/zcompdump-$ZSH_VERSION"
       zstyle ':completion:*' menu select
       zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'

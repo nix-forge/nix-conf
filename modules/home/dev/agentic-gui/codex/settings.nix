@@ -9,17 +9,9 @@ let
 
 in
 {
+  imports = [ ./.home.nix ];
+
   options.programs.chatgpt = {
-    codexHome = lib.mkOption {
-      type = lib.types.str;
-      readOnly = true;
-      default =
-        if config.home.preferXdgDirectories then
-          "${config.xdg.configHome}/codex"
-        else
-          "${config.home.homeDirectory}/.codex";
-      description = "Codex state directory matching Home Manager's directory preference, shared by the CLI default and writable settings merger.";
-    };
     settings = lib.mkOption {
       inherit ((pkgs.formats.toml { })) type;
       default = { };

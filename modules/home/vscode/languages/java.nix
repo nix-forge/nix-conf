@@ -1,20 +1,25 @@
-{ config, pkgs, ... }:
+{
+  inputs,
+  lib,
+  pkgs,
+  ...
+}:
 let
-  catalogExtensions = config.lib.vscode.catalogExtensions;
+  fixes = import ../../../../overlays/temporary { inherit inputs pkgs; };
 in
 {
   imports = [ ../default.nix ];
-  programs.vscode.profiles.default = {
-    extensions = catalogExtensions [
+  programs.vscode = {
+    catalogExtensionIds = [
       "redhat.java"
       "vscjava.vscode-java-debug"
       "vscjava.vscode-java-test"
       "vscjava.vscode-maven"
       "vscjava.vscode-java-dependency"
-
     ];
+    catalogExtensionOverrides."redhat.java" = fixes.apply "vscode-java-shared-telemetry-setting";
 
-    userSettings = {
+    profiles.default.userSettings = {
       "[java]" = {
         "editor.defaultFormatter" = "redhat.java";
         "editor.tabSize" = 4;
@@ -23,9 +28,12 @@ in
       "java.configuration.updateBuildConfiguration" = "interactive";
       "java.import.gradle.enabled" = true;
       "java.import.maven.enabled" = true;
+      "maven.executable.path" = lib.getExe pkgs.maven;
+      "maven.executable.preferMavenWrapper" = true;
 
-      "java.referencesCodeLens.enabled" = true;
-      "java.implementationCodeLens" = "types";
+      # Resolve references and implementations on demand via navigation.
+      "java.referencesCodeLens.enabled" = false;
+      "java.implementationCodeLens" = "none";
       "java.completion.guessMethodArguments" = "auto";
 
       "java.jdt.ls.java.home" = "${pkgs.temurin-bin-25}";

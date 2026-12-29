@@ -1,7 +1,8 @@
 {
   programs.vorssaint = {
     enable = true;
-    startAtLogin = true;
+    # Keep the existing, user-approved PersonalMonitor login item as the owner.
+    startAtLogin = false;
     acknowledgeFanControlLimitation = true;
   };
 }

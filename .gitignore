@@ -24,6 +24,9 @@ htmlcov/
 build/
 dist/
 target/
+/fuzz/artifacts/
+/fuzz/corpus/
+/fuzz/coverage/
 node_modules/
 *.egg-info/
 
@@ -40,8 +43,8 @@ activemq-data/
 .pypirc
 .streamlit/secrets.toml
 .nix-seal/*
-.nix-seal.lock
 .nix-seal-migration/
+.nix-seal.lock
 
 # Local scratch work
 .opencode/plans/
@@ -49,13 +52,13 @@ activemq-data/
 /.scratch/
 
 # Private workload and vendor details belong outside the shared repository.
-
-# Local compositor executables and disposable test caches.
-docs/assets/hyprland-upstream-local-*/baseline-bin/
-docs/assets/hyprland-upstream-local-*/**/cache/
-
-# Raw research captures stay local; only the reviewed evidence index is public.
-/docs/assets/hyprland-upstream-local-20260907/*
-!/docs/assets/hyprland-upstream-local-20260907/README.md
 /docs/private/
 /docs/assets/private/
+
+# The documentation site. The pages are made by site/scripts/generate-content.ts.
+/site/.next/
+/site/data
+/site/next-env.d.ts
+/site/out/
+/site/tsconfig.tsbuildinfo
+/site/content/docs/reference/*.md

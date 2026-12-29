@@ -3,24 +3,59 @@
 mod receipt;
 mod snapshot;
 
-use fs2::FileExt;
 use receipt::{finish_report, lock, private_dir, save};
 use serde_json::{Value, json};
-use snapshot::{encoded, freshness, snapshot, verify};
+use snapshot::{freshness, snapshot, verify};
 use std::{
     collections::BTreeMap,
     env,
     error::Error,
-    fs::{self, OpenOptions},
-    io::Write,
-    os::unix::{
-        fs::{OpenOptionsExt, PermissionsExt},
-        process::{CommandExt, ExitStatusExt},
-    },
+    fs,
+    os::unix::process::ExitStatusExt,
     path::{Path, PathBuf},
     process::{Command, ExitStatus, Stdio},
 };
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
+const MAC_SSH_OPTIONS: [&str; 4] = [
+    "-oBatchMode=yes",
+    "-oStrictHostKeyChecking=yes",
+    "-oClearAllForwardings=yes",
+    "-oControlPath=none",
+];
+const SSH_CONFIG: &str = "NIX_CONF_MAC_SSH_CONFIG";
+const ACTIVATION_SSH_CONFIG: &str = "NIX_CONF_MAC_ACTIVATION_SSH_CONFIG";
+fn ssh_config(variable: &str) -> Result<Option<String>> {
+    match env::var(variable) {
+        Ok(config) if store_path(&config) => Ok(Some(config)),
+        Ok(_) => fail(format!("{variable} must be an immutable Nix store file")),
+        Err(env::VarError::NotPresent) => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+fn ssh_options(config: Option<String>) -> Vec<String> {
+    let mut options = MAC_SSH_OPTIONS.map(String::from).to_vec();
+    match config {
+        Some(config) => options.extend(["-F".into(), config]),
+        None => options.push("-oKexAlgorithms=mlkem768nistp256-sha256".into()),
+    }
+    options
+}
+/// Options for copying and verifying sources.
+fn transfer_options() -> Result<Vec<String>> {
+    Ok(ssh_options(ssh_config(SSH_CONFIG)?))
+}
+/// Options for building and activating a system.
+///
+/// macOS grants permission to change apps to the SSH server that started the
+/// session, not to the account. Only Apple's server can hold that permission
+/// across updates, so activation may need another server than the transfer.
+fn activation_options() -> Result<Vec<String>> {
+    let config = match ssh_config(ACTIVATION_SSH_CONFIG)? {
+        Some(config) => Some(config),
+        None => ssh_config(SSH_CONFIG)?,
+    };
+    Ok(ssh_options(config))
+}
 const REMOTE_VERIFIER: &str = r#"
 verifier=$(command -v mac-source) || verifier="$HOME/.local/state/nix-conf/mac-verifier/bin/mac-source"
 if [ ! -x "$verifier" ]; then
@@ -80,6 +115,13 @@ fn store_path(path: &str) -> bool {
     Path::new(path).parent() == Some(Path::new("/nix/store"))
         && Path::new(path).file_name().is_some()
 }
+fn shell_command(arguments: &[String]) -> String {
+    arguments
+        .iter()
+        .map(|arg| shell_words::quote(arg).into_owned())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
 fn remote(v: &Value, arguments: &[String]) -> Result<i32> {
     let host = string(v, "host")?;
     if !valid_host(host) {
@@ -92,13 +134,13 @@ fn remote(v: &Value, arguments: &[String]) -> Result<i32> {
         "--expected".into(),
         string(v, "identity")?.into(),
     ]);
-    let quoted_arguments = args
-        .iter()
-        .map(|s| shell_words::quote(s).into_owned())
-        .collect::<Vec<_>>()
-        .join(" ");
-    let command = format!("{REMOTE_VERIFIER}{quoted_arguments}");
-    let code = status(Command::new("ssh").args(["--", host, &command]).status()?);
+    let command = format!("{REMOTE_VERIFIER}{}", shell_command(&args));
+    let code = status(
+        Command::new("ssh")
+            .args(transfer_options()?)
+            .args(["--", host, &command])
+            .status()?,
+    );
     if code != 0 && arguments == ["_verify"] {
         return fail("Remote snapshot verification failed; no export receipt published");
     }
@@ -158,10 +200,20 @@ fn export(
         ],
         None,
     )?;
-    capture(
-        &["nix", "copy", "--to", &format!("ssh://{host}"), &store],
-        None,
-    )?;
+    let mut options = std::ffi::OsString::from(shell_command(&transfer_options()?));
+    if env::var_os(SSH_CONFIG).is_none()
+        && let Some(extra_options) = env::var_os("NIX_SSHOPTS")
+    {
+        options.push(" ");
+        options.push(extra_options);
+    }
+    let copy = Command::new("nix")
+        .args(["copy", "--to", &format!("ssh://{host}"), &store])
+        .env("NIX_SSHOPTS", options)
+        .status()?;
+    if !copy.success() {
+        return fail(format!("nix copy failed ({})", status(copy)));
+    }
     remote(&value, &["_verify".into()])?;
     freshness(&value)?;
     save(&receipt, &value, true)?;
@@ -403,282 +455,102 @@ fn run(receipt: &str, command: &[String]) -> Result<i32> {
     finish_report(&path, &mut report, &result)?;
     result
 }
-fn deploy_arguments(arguments: &[String]) -> Result<(Vec<String>, Vec<String>)> {
-    let switches = [
-        "--dry-activate",
-        "--debug-logs",
-        "-d",
-        "--no-progress",
-        "--no-demarcate-output",
-        "--keep-result",
-        "-k",
-        "--skip-checks",
-        "-s",
-        "--remote-build",
-        "--boot",
-        "--test",
-        "--checksigs",
-        "-c",
-        "--interactive",
-        "-i",
-    ];
-    let values = [
-        "--log-dir",
-        "--result-path",
-        "-r",
-        "--fast-connection",
-        "--auto-rollback",
-        "--magic-rollback",
-        "--confirm-timeout",
-        "--activation-timeout",
-        "--temp-path",
-        "--rollback-succeeded",
-        "--sudo",
-        "--interactive-sudo",
-    ];
-    let mut flags = vec![];
-    let mut i = 0;
-    while i < arguments.len() && arguments[i] != "--" {
-        let arg = &arguments[i];
-        let flag = arg.split('=').next().ok_or("Missing option")?;
-        if !switches.contains(&flag) && !values.contains(&flag) {
-            return fail(format!(
-                "Unsupported deploy option or target override: {arg}"
-            ));
-        }
-        flags.push(arg.clone());
-        if values.contains(&flag) && !arg.contains('=') {
-            i += 1;
-            flags.push(
-                arguments
-                    .get(i)
-                    .ok_or_else(|| format!("Missing deploy option value: {flag}"))?
-                    .clone(),
-            );
-        }
-        i += 1;
-    }
-    let extra = arguments.get(i + 1..).unwrap_or_default().to_vec();
-    let mut p = vec!["nix".into(), "build".into()];
-    p.extend_from_slice(&extra);
-    if !nix_indices(&p)?.is_empty() {
-        return fail("Extra build arguments cannot select a different source");
-    }
-    Ok((flags, extra))
-}
-fn option_values(arguments: &[String], names: &[&str]) -> Result<Vec<String>> {
-    let mut values = vec![];
-    for (i, arg) in arguments.iter().enumerate() {
-        let (name, value) = arg
-            .split_once('=')
-            .map_or((arg.as_str(), None), |(a, b)| (a, Some(b)));
-        if names.contains(&name) {
-            values.push(
-                value
-                    .map(String::from)
-                    .or_else(|| arguments.get(i + 1).cloned())
-                    .ok_or_else(|| format!("Missing Nix option value: {name}"))?,
-            );
+fn darwin_arguments(arguments: &[String]) -> Result<(Vec<String>, &[String])> {
+    let separator = arguments.iter().position(|arg| arg == "--");
+    let options = &arguments[..separator.unwrap_or(arguments.len())];
+    let extra = separator.map_or(&[][..], |i| &arguments[i + 1..]);
+    let mut flags = Vec::new();
+    for arg in options {
+        match arg.as_str() {
+            "--dry-activate" | "--dry" | "-n" => flags.push("--dry".into()),
+            "--no-rom" | "--verbose" | "-v" | "--quiet" | "-q" => flags.push(arg.clone()),
+            _ if arg.starts_with("--diff=") => flags.push(arg.clone()),
+            _ => {
+                return fail(format!(
+                    "Unsupported NH option: {arg}; use --diff=MODE or put Nix build options after --"
+                ));
+            }
         }
     }
-    Ok(values)
-}
-fn client_command(
-    arguments: &[String],
-    real: &str,
-    store: &str,
-    checksigs: bool,
-) -> Result<Vec<String>> {
-    let stores = option_values(arguments, &["--store"])?;
-    if stores.iter().any(|s| s != store) {
-        return fail("Deploy-rs attempted to use a store outside the verified Mac");
-    }
-    if arguments.first().is_some_and(|s| s == "build")
-        && !stores.is_empty()
-        && !arguments.iter().any(|s| {
-            let s = s.strip_suffix("^out").unwrap_or(s);
-            store_path(s) && s.ends_with(".drv")
+
+    let mut build = vec!["nix".into(), "build".into()];
+    build.extend_from_slice(extra);
+    if !nix_indices(&build)?.is_empty()
+        || extra.iter().any(|arg| {
+            matches!(
+                arg.split('=').next().unwrap_or(arg),
+                "--option" | "--out-link" | "-o" | "--impure" | "--no-accept-flake-config"
+            )
         })
     {
-        return fail("Remote build must consume the already evaluated deployment derivation");
+        return fail(
+            "Extra build arguments cannot change the verified source, Nix settings or output links",
+        );
     }
-    let mut command = vec![real.to_string()];
-    if arguments.first().is_some_and(|s| s == "copy") {
-        if option_values(arguments, &["--to", "-t"])? != [store] {
-            return fail("Deploy-rs attempted to copy outside the verified Mac");
-        }
-        if !checksigs {
-            command.extend(["copy".into(), "--no-check-sigs".into()]);
-            command.extend_from_slice(&arguments[1..]);
-            return Ok(command);
-        }
-    }
-    command.extend_from_slice(arguments);
-    Ok(command)
-}
-fn client_nix(arguments: &[String]) -> Result<i32> {
-    let command = client_command(
-        arguments,
-        &env::var("MAC_DEPLOY_NIX")?,
-        &env::var("MAC_DEPLOY_STORE")?,
-        env::var("MAC_DEPLOY_CHECKSIGS")? == "1",
-    )?;
-    let mut log = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .mode(0o600)
-        .custom_flags(rustix_no_follow())
-        .open(env::var("MAC_DEPLOY_LOG")?)?;
-    log.lock_exclusive()?;
-    log.write_all(&encoded(&json!({"argv":arguments}))?)?;
-    log.write_all(b"\n")?;
-    FileExt::unlock(&log)?;
-    Err(Command::new(&command[0]).args(&command[1..]).exec().into())
-}
-fn find_nix() -> Result<PathBuf> {
-    for dir in env::split_paths(&env::var_os("PATH").ok_or("PATH unavailable")?) {
-        let p = dir.join("nix");
-        if p.is_file() && fs::metadata(&p)?.permissions().mode() & 0o111 != 0 {
-            return Ok(fs::canonicalize(p)?);
-        }
-    }
-    fail("Nix is unavailable for deployment")
-}
-fn run_client(v: &Value, command: &[String], checksigs: bool) -> Result<i32> {
-    let real = find_nix()?;
-    let client_root = Path::new(string(v, "clientRoot")?);
-    let dir = tempfile::Builder::new()
-        .prefix(".deploy-tools-")
-        .tempdir_in(client_root.parent().ok_or("Missing client parent")?)?;
-    let shim = dir.path().join("nix");
-    let exe = env::current_exe()?;
-    fs::write(
-        &shim,
-        format!(
-            "#!/bin/sh\nexec {} _client-nix -- \"$@\"\n",
-            shell_words::quote(exe.to_str().ok_or("Invalid executable path")?)
-        ),
-    )?;
-    fs::set_permissions(&shim, fs::Permissions::from_mode(0o700))?;
-    let mut paths = vec![dir.path().to_path_buf()];
-    paths.extend(env::split_paths(
-        &env::var_os("PATH").ok_or("PATH unavailable")?,
-    ));
-    Ok(status(
-        Command::new(command.first().ok_or("Empty deploy command")?)
-            .args(&command[1..])
-            .env("PATH", env::join_paths(paths)?)
-            .env("MAC_DEPLOY_NIX", real)
-            .env(
-                "MAC_DEPLOY_STORE",
-                format!("ssh-ng://root@{}", string(v, "host")?),
-            )
-            .env(
-                "MAC_DEPLOY_LOG",
-                format!("{}.nix.jsonl", client_root.display()),
-            )
-            .env("MAC_DEPLOY_CHECKSIGS", if checksigs { "1" } else { "0" })
-            .status()?,
-    ))
+    Ok((flags, extra))
 }
 fn deploy_operation(
     v: &Value,
     configuration: &str,
     kind: &str,
-    flags: &[String],
-    extra: &[String],
+    arguments: &[String],
 ) -> Result<i32> {
-    freshness(v)?;
-    let root = Path::new(string(v, "snapshot")?);
+    let (flags, extra) = darwin_arguments(arguments)?;
+    let host = string(v, "host")?;
+    if !valid_host(host) || host.contains('@') {
+        return fail("Require an SSH host alias for Mac deployment");
+    }
+    let snapshot = string(v, "snapshot")?;
+    let root = Path::new(snapshot);
     let identity = string(v, "identity")?;
-    verify(root, identity)?;
-    remote(v, &["_verify".into()])?;
-    let reference = format!("path:{}", root.display());
-    eprintln!("Preparing deploy-rs for the verified snapshot...");
-    let meta: Value = serde_json::from_slice(&capture(
-        &[
-            "nix",
-            "eval",
-            "--accept-flake-config",
-            "--json",
-            "--no-write-lock-file",
-            &format!("{reference}#deploy.nodes.{configuration}"),
-            "--apply",
-            "node: { inherit (node) hostname; profileUser = node.profiles.system.user or null; }",
-        ],
-        None,
-    )?)?;
-    if meta["hostname"] != v["host"] || meta["profileUser"] != "root" {
-        return fail("Deploy system profile must use the verified Mac hostname and root account");
-    }
-    let outputs: Value = serde_json::from_slice(&capture(
-        &[
-            "nix",
-            "build",
-            "--accept-flake-config",
-            "--json",
-            "--out-link",
-            string(v, "clientRoot")?,
-            "--no-write-lock-file",
-            "--max-jobs",
-            "1",
-            "--cores",
-            "2",
-            &format!("{reference}#deploy-rs"),
-        ],
-        None,
-    )?)?;
-    let out = outputs
-        .as_array()
-        .filter(|o| o.len() == 1)
-        .and_then(|o| o[0]["outputs"].as_object())
-        .filter(|o| o.len() == 1)
-        .and_then(|o| o.get("out"))
-        .and_then(Value::as_str)
-        .ok_or("Require exactly one deployment client output")?;
-    if !store_path(out) {
-        return fail("Deployment client must come from the immutable Nix store");
+    if !store_path(snapshot) {
+        return fail("Deployment requires an immutable Nix store snapshot");
     }
     freshness(v)?;
+    verify(root, identity)?;
     remote(v, &["_verify".into()])?;
-    let mut command = vec![format!("{out}/bin/deploy"), "--skip-checks".into()];
-    if kind == "build" {
-        command.push("--dry-activate".into());
+
+    // Darwin NH builds and activates locally. Run it on the verified Mac using
+    // the existing root SSH credential and the snapshot's pinned NH package.
+    let mut command = [
+        "nix",
+        "run",
+        "--accept-flake-config",
+        "--no-write-lock-file",
+        ".#nh",
+        "--",
+        "darwin",
+        "switch",
+        "--bypass-root-check",
+        "--elevation-strategy",
+        "none",
+        "--accept-flake-config",
+        "--no-write-lock-file",
+    ]
+    .map(String::from)
+    .to_vec();
+    if kind == "build" && !flags.iter().any(|flag| flag == "--dry") {
+        command.push("--dry".into());
     }
-    command.extend_from_slice(flags);
-    command.extend(
-        [
-            "--remote-build",
-            "--ssh-user",
-            "root",
-            "--profile-user",
-            "root",
-            "--hostname",
-            string(v, "host")?,
-            "--ssh-opts",
-            "",
-            &format!("{reference}#{configuration}.system"),
-            "--",
-            "--max-jobs",
-            "2",
-            "--cores",
-            "4",
-            "--no-write-lock-file",
-        ]
-        .map(String::from),
+    command.extend(flags);
+    command.push(format!(".#{configuration}"));
+    if !extra.is_empty() {
+        command.push("--".into());
+        command.extend_from_slice(extra);
+    }
+    let command = format!(
+        "test \"$(uname -s)\" = Darwin && cd {} && exec {}",
+        shell_words::quote(snapshot),
+        shell_command(&command),
     );
-    command.extend_from_slice(extra);
-    let result = run_client(
-        v,
-        &command,
-        flags
-            .iter()
-            .any(|f| ["--checksigs", "-c"].contains(&f.as_str())),
-    )?;
+    let result = Command::new("ssh")
+        .args(activation_options()?)
+        .args(["-l", "root", "--", host, &command])
+        .status();
     remote(v, &["_verify".into()])?;
     verify(root, identity)?;
     freshness(v)?;
-    Ok(result)
+    Ok(status(result?))
 }
 fn deploy(receipt: &str, configuration: &str, kind: &str, arguments: &[String]) -> Result<i32> {
     if configuration.is_empty()
@@ -688,14 +560,12 @@ fn deploy(receipt: &str, configuration: &str, kind: &str, arguments: &[String]) 
     {
         return fail("Require a configured Darwin node name");
     }
-    let (flags, extra) = deploy_arguments(arguments)?;
     let _lock = lock(Path::new(&format!("{receipt}.lock")))?;
-    let mut v: Value = serde_json::from_slice(&fs::read(receipt)?)?;
-    v["clientRoot"] = json!(format!("{receipt}.client"));
+    let v: Value = serde_json::from_slice(&fs::read(receipt)?)?;
     let path = PathBuf::from(format!("{receipt}.last-run.json"));
-    let mut report = json!({"identity":v["identity"],"kind":kind,"configuration":configuration,"arguments":arguments,"clientRoot":v["clientRoot"],"status":"validating","exitCode":1});
+    let mut report = json!({"identity":v["identity"],"kind":kind,"configuration":configuration,"arguments":arguments,"status":"validating","exitCode":1});
     save(&path, &report, false)?;
-    let result = deploy_operation(&v, configuration, kind, &flags, &extra);
+    let result = deploy_operation(&v, configuration, kind, arguments);
     finish_report(&path, &mut report, &result)?;
     result
 }
@@ -708,7 +578,7 @@ fn parse() -> Result<Args> {
     let mut args = env::args().skip(1);
     let mode = args
         .next()
-        .ok_or("Require export, auto, run, _verify, _run or _client-nix")?;
+        .ok_or("Require export, auto, run, _verify or _run")?;
     if ["--help", "-h"].contains(&mode.as_str()) {
         return Ok(Args {
             mode: "help".into(),
@@ -722,7 +592,6 @@ fn parse() -> Result<Args> {
         "run" => &["--receipt"],
         "_verify" => &["--snapshot", "--expected"],
         "_run" => &["--snapshot", "--expected", "--command-json"],
-        "_client-nix" => &[],
         _ => return fail("Unknown mac-source mode"),
     };
     let mut options: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -739,7 +608,7 @@ fn parse() -> Result<Args> {
             command.extend(args);
             break;
         }
-        if !arg.starts_with('-') && ["run", "auto", "_client-nix"].contains(&mode.as_str()) {
+        if !arg.starts_with('-') && ["run", "auto"].contains(&mode.as_str()) {
             command.push(arg);
             command.extend(args);
             break;
@@ -754,12 +623,13 @@ fn parse() -> Result<Args> {
         }
         options.entry(key).or_default().push(value);
     }
-    if !command.is_empty() && !["run", "auto", "_client-nix"].contains(&mode.as_str()) {
+    if !command.is_empty() && !["run", "auto"].contains(&mode.as_str()) {
         return fail("Unexpected positional arguments");
     }
     let required: &[&str] = match mode.as_str() {
-        "export" | "run" => &["--receipt"],
-        "auto" => &["--kind"],
+        "export" => &["--host", "--receipt"],
+        "run" => &["--receipt"],
+        "auto" => &["--host", "--kind"],
         "_verify" => &["--snapshot", "--expected"],
         "_run" => &["--snapshot", "--expected", "--command-json"],
         _ => &[],
@@ -769,13 +639,17 @@ fn parse() -> Result<Args> {
             return fail(format!("Required option: {key}"));
         }
     }
-    if mode == "auto"
-        && !options
+    if mode == "auto" {
+        match options
             .get("--kind")
             .and_then(|v| v.last())
-            .is_some_and(|k| ["command", "check", "test", "build", "deploy"].contains(&k.as_str()))
-    {
-        return fail("Invalid auto kind");
+            .map(String::as_str)
+        {
+            Some("command" | "check" | "test") => {}
+            Some("build" | "deploy") if options.contains_key("--configuration") => {}
+            Some("build" | "deploy") => return fail("Required option: --configuration"),
+            _ => return fail("Invalid auto kind"),
+        }
     }
     Ok(Args {
         mode,
@@ -802,14 +676,14 @@ fn dispatch(a: Args) -> Result<i32> {
     match a.mode.as_str() {
         "help" => {
             println!(
-                "mac-source: export complete Git working trees and run Mac commands against verified snapshots.\n\nexport [--source .] [--host macbook] --receipt PATH [--include PATH]...\nrun --receipt PATH -- COMMAND...\nauto [--source .] [--host macbook] --kind command|check|test|build|deploy [--configuration macbook-pro-m4] -- ARGS...\n_verify --snapshot PATH --expected SHA256\n_run --snapshot PATH --expected SHA256 --command-json JSON\n_client-nix -- ARGS..."
+                "mac-source: export complete Git working trees and run Mac commands against verified snapshots.\n\nexport [--source .] --host HOST --receipt PATH [--include PATH]...\nrun --receipt PATH -- COMMAND...\nauto [--source .] --host HOST --kind command|check|test -- ARGS...\nauto [--source .] --host HOST --kind build|deploy --configuration NAME -- ARGS...\n_verify --snapshot PATH --expected SHA256\n_run --snapshot PATH --expected SHA256 --command-json JSON"
             );
             Ok(0)
         }
         "export" => {
             export(
                 &a.get("--source", "."),
-                &a.get("--host", "macbook"),
+                &a.need("--host")?,
                 Path::new(&a.need("--receipt")?),
                 a.options.get("--include").map_or(&[], Vec::as_slice),
                 false,
@@ -817,7 +691,6 @@ fn dispatch(a: Args) -> Result<i32> {
             Ok(0)
         }
         "run" => run(&a.need("--receipt")?, &a.command),
-        "_client-nix" => client_nix(&a.command),
         "auto" => {
             let kind = a.need("--kind")?;
             if !["command", "check", "test", "build", "deploy"].contains(&kind.as_str()) {
@@ -837,18 +710,13 @@ fn dispatch(a: Args) -> Result<i32> {
             let receipt = receipt.to_str().ok_or("Invalid receipt path")?;
             export(
                 &a.get("--source", "."),
-                &a.get("--host", "macbook"),
+                &a.need("--host")?,
                 Path::new(receipt),
                 &[],
                 true,
             )?;
             if ["build", "deploy"].contains(&kind.as_str()) {
-                deploy(
-                    receipt,
-                    &a.get("--configuration", "macbook-pro-m4"),
-                    &kind,
-                    &a.command,
-                )
+                deploy(receipt, &a.need("--configuration")?, &kind, &a.command)
             } else {
                 let mut command = match kind.as_str() {
                     "check" => vec!["nix", "flake", "check", "--no-write-lock-file"],

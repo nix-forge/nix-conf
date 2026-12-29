@@ -1,40 +1,22 @@
 { config, lib, ... }:
 let
-  network = builtins.fromJSON (builtins.readFile ../../../../shared/local/network.json);
-  domain = config.homelab.operations.lanHttps.domain;
-  localSites = config.homelab.operations.lanHttps.sites;
-  # The Pi's published site names come from the shared host network inventory.
-  piCatalog = lib.genAttrs network.raspberryPiHttpsSites (name: {
-    url = "https://${name}.${domain}";
+  localHttps = config.homelab.operations.lanHttps;
+  piHosts = lib.genAttrs config.site.network.raspberryPi.httpsSites (
+    name: "${name}.${config.site.network.homelabDomain}"
+  );
+  piCatalog = lib.mapAttrs (_: host: {
+    url = "https://${host}";
     group = "Raspberry Pi";
     description = "Raspberry Pi";
-  });
-  # These fields only refine presentation. Site discovery and URLs come from
-  # the HTTPS declarations, so a new site appears without a dashboard edit.
+  }) piHosts;
+  # Known applications bring their own title, icon and group. Only sites that
+  # nix-homelab does not know, or that this host names differently, appear here.
   presentation = {
-    jellyfin = {
-      title = "Jellyfin";
-      group = "Media";
-      icon = "jellyfin";
-      description = "Movies and shows";
-    };
-    seerr = {
-      title = "Seerr";
-      group = "Media";
-      icon = "jellyseerr";
-      description = "Media requests";
-    };
     navidrome = {
       title = "Navidrome";
       group = "Media";
       icon = "navidrome";
       description = "Music library";
-    };
-    audiobookshelf = {
-      title = "Audiobookshelf";
-      group = "Reading";
-      icon = "audiobookshelf";
-      description = "Listen to audiobooks";
     };
     aurral = {
       title = "Aurral";
@@ -45,57 +27,12 @@ let
       group = "Reading";
       description = "News reader";
     };
-    miniflux = {
-      title = "Miniflux";
-      group = "Reading";
-      icon = "miniflux";
-      description = "Feed reader";
-    };
     bookorbit = {
       title = "BookOrbit";
       group = "Reading";
       description = "Find and request books";
     };
-    komga = {
-      title = "Komga";
-      group = "Reading";
-      icon = "komga";
-      description = "Read ebooks and comics";
-    };
-    sonarr = {
-      title = "Sonarr";
-      group = "Automation";
-      icon = "sonarr";
-    };
-    radarr = {
-      title = "Radarr";
-      group = "Automation";
-      icon = "radarr";
-    };
-    lidarr = {
-      title = "Lidarr";
-      group = "Automation";
-      icon = "lidarr";
-    };
-    prowlarr = {
-      title = "Prowlarr";
-      group = "Automation";
-      icon = "prowlarr";
-    };
-    bazarr = {
-      title = "Bazarr";
-      group = "Automation";
-      icon = "bazarr";
-    };
-    qbittorrent = {
-      title = "qBittorrent";
-      group = "Automation";
-      icon = "qbittorrent";
-    };
-    slskd = {
-      title = "Slskd";
-      group = "Automation";
-    };
+    slskd.title = "Slskd";
     actual = {
       title = "Actual Budget";
       group = "Tools";
@@ -126,12 +63,15 @@ let
     };
   };
   published = lib.filterAttrs (
-    name: _: builtins.hasAttr name localSites || builtins.elem name network.raspberryPiHttpsSites
+    name: _: builtins.hasAttr name localHttps.sites || builtins.hasAttr name piHosts
   ) presentation;
 in
 {
+  networking.dnsBlocker.rebindingAllowlist = lib.mkAfter (
+    lib.optionals localHttps.enable (builtins.attrValues piHosts)
+  );
+
   nixSeal.secrets.homelab-dashboard-env = {
-    phase = "services";
     restartUnits = [ "homepage-dashboard.service" ];
   };
 
@@ -145,13 +85,9 @@ in
       "Automation"
       "Tools"
       "Services"
-      "Desktop only"
       "Raspberry Pi"
     ];
-    groupColumns = {
-      "Desktop only" = 2;
-      "Raspberry Pi" = 2;
-    };
+    groupColumns."Raspberry Pi" = 2;
     catalog = lib.recursiveUpdate piCatalog published;
   };
 }

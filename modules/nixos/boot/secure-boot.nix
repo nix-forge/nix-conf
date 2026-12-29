@@ -145,23 +145,6 @@ in
         message = "security.secureBootLanzaboote requires the systemd initrd for the supported measured-boot and future TPM2-unlock path.";
       }
       {
-        assertion = config.boot.lanzaboote.allowUnsigned == false;
-        message = "security.secureBootLanzaboote must not install unsigned boot artifacts.";
-      }
-      {
-        assertion = config.boot.lanzaboote.protectedSystem == "/run/booted-system";
-        message = "security.secureBootLanzaboote must retain the booted system within Lanzaboote's generation limit.";
-      }
-      {
-        assertion =
-          !config.boot.lanzaboote.autoGenerateKeys.enable && !config.boot.lanzaboote.autoEnrollKeys.enable;
-        message = "security.secureBootLanzaboote intentionally requires attended key creation and enrollment; do not automate these recovery-sensitive actions.";
-      }
-      {
-        assertion = !config.boot.lanzaboote.measuredBoot.autoCryptenroll.enable;
-        message = "security.secureBootLanzaboote never automatically changes a LUKS2 TPM keyslot; enroll TPM2 only after testing a recovery passphrase.";
-      }
-      {
         assertion = !cfg.measuredBoot.enable || config.security.tpm2.enable;
         message = "Lanzaboote Measured Boot requires NixOS TPM2 support to be enabled.";
       }

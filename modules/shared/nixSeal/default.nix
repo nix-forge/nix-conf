@@ -3,5 +3,5 @@
 
   darwin = { inputs, ... }: { imports = [ inputs.nix-seal.darwinModules.default ]; };
 
-  homeManager = { inputs, ... }: { imports = [ inputs.nix-seal.homeManagerModules.default ]; };
+  homeManager = { inputs, ... }: { imports = [ inputs.nix-seal.homeModules.default ]; };
 }

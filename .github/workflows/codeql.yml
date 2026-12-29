@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [actions, python]
+        language: [actions, rust]
     permissions:
       actions: read # Read workflow metadata for Actions analysis.
       contents: read

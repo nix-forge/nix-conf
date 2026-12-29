@@ -1,6 +1,11 @@
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  osConfig,
+  ...
+}:
 let
-  inherit (import ../../../hosts/nixos/desktop/local/storage/.storage-roles.nix) workMount;
+  inherit (osConfig.site.host) workMount;
 in
 {
   imports = [ ../../shared/local/git.nix ];
@@ -8,6 +13,7 @@ in
     worktreeMount = workMount;
     worktreeRoot = "${workMount}/projects/worktrees";
   };
+  xdg.directoryBookmarks.enable = true;
   xdg.directoryBookmarks.entries = lib.mkAfter [
     {
       path = config.programs.dev-worktree.worktreeRoot;
@@ -16,7 +22,6 @@ in
   ];
   programs.git = {
     maintenance = {
-      enable = true;
       repositories = [
         "${config.home.homeDirectory}/Developer/personal/nix-conf"
         "${config.home.homeDirectory}/Developer/personal/nix-conf/nix-config-framework"

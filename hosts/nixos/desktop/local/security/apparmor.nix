@@ -5,12 +5,9 @@ let
     builtins.readFile ./apparmor/languagetool.profile
   );
   telegrafPackage = toString pkgs.telegraf;
-  smartmontoolsPackage = toString pkgs.smartmontools;
-  telegrafProfile =
-    builtins.replaceStrings
-      [ "@telegrafPackage@" "@smartmontoolsPackage@" ]
-      [ telegrafPackage smartmontoolsPackage ]
-      (builtins.readFile ./apparmor/telegraf.profile);
+  telegrafProfile = builtins.replaceStrings [ "@telegrafPackage@" ] [ telegrafPackage ] (
+    builtins.readFile ./apparmor/telegraf.profile
+  );
 in
 {
   security.appArmorBaseline.enable = true;
@@ -27,8 +24,8 @@ in
     # Telegraf exposes host inventory and reads several kernel, storage, and
     # firmware-facing interfaces.  Its listener is intentionally loopback
     # only, but the service is still a useful low-risk discovery target.  Keep
-    # this separate from the generic module: its SMART wrapper and NVMe access
-    # are properties of this physical desktop, not every NixOS host.
+    # this separate from the generic module: the collectors it covers are
+    # configured for this desktop, not every NixOS host.
     policies.telegraf = {
       profile = telegrafProfile;
       state = "complain";

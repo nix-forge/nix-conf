@@ -1,4 +1,5 @@
 {
+  config,
   lib,
   modulesPath,
   myLib,
@@ -58,8 +59,8 @@ in
   # Keep this host's additions narrowly tailored to its Zen 4 platform. Do
   # not force-replace the whole command line: NixOS derives the LSM sequence
   # and AppArmor's activation parameter from enabled security modules. In
-  # particular, do not globally disable USB autosuspend or run zswap on top
-  # of the configured zram swap device.
+  # particular, do not globally disable USB autosuspend. local/memory.nix owns
+  # the compressed swap layer.
   boot.kernelParams = [ "amd_pstate=active" ];
   # Use NixOS's console-level option rather than a duplicate kernel argument,
   # so both the early kernel command line and runtime printk setting agree.
@@ -76,11 +77,6 @@ in
   ];
   boot.extraModprobeConfig = lib.concatLines [
     "options kvm_amd nested=1"
-    # The onboard USB audio device can time out during sample-rate discovery.
-    # Probe it asynchronously so this module load can return before the slow
-    # control requests finish. Audio discovery still runs to completion; check
-    # boot timing and named playback/capture devices after the next reboot.
-    "options snd_usb_audio async_probe=1"
     "options cfg80211 ieee80211_regdom=US"
   ];
 
@@ -89,17 +85,6 @@ in
   # it must not depend on a shared firmware-policy default.
   hardware.cpu.amd.updateMicrocode = true;
   hardware.wirelessRegulatoryDatabase = true;
-
-  # This 30 GiB workstation benefits from zram before its 8 GiB NVMe swap
-  # fallback. The 50% logical capacity permits compression gains and bounds
-  # worst-case storage. Do not impose a smaller resident cap: failed writes
-  # at that cap do not transparently spill into lower-priority disk swap.
-  zramSwap = {
-    algorithm = "zstd";
-    memoryPercent = 50;
-    priority = 5;
-    swapDevices = 1;
-  };
 
   # This mains-powered MediaTek controller advertises Fast Connectable support.
   # Favor faster reconnection of the desktop's established audio peripherals;
@@ -117,6 +102,13 @@ in
       notifications.x11.enable = false;
     };
   };
+
+  # The kernel distributes managed NVMe MSI-X vectors. Leave those vectors
+  # alone so irqbalance can still place the other device interrupts.
+  systemd.services.irqbalance.serviceConfig.ExecStart = [
+    ""
+    "${lib.getExe config.services.irqbalance.package} --journal --banmod=nvme"
+  ];
 
   environment.systemPackages = with pkgs; [
     alsa-utils

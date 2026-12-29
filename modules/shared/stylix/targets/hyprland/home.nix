@@ -26,23 +26,25 @@
             wayland.windowManager.hyprland.settings.config = {
               general = {
                 border_size = lib.mkDefault 1;
-                gaps_in = lib.mkDefault 8;
-                gaps_out = lib.mkDefault 16;
-                "col.active_border" = lib.mkIf cfg.colors.enable (lib.mkForce "rgb(${colors.base0D})");
+                gaps_in = lib.mkDefault 5;
+                gaps_out = lib.mkDefault 10;
+                "col.active_border" = lib.mkIf cfg.colors.enable (lib.mkForce "rgb(${colors.base04})");
                 "col.inactive_border" = lib.mkIf cfg.colors.enable (lib.mkForce "rgb(${colors.base02})");
               };
               decoration = {
-                rounding = 16;
+                # Match the standard floating-window corner at 1x. GTK client
+                # decorations on the desktop read this same logical radius.
+                rounding = 20;
                 rounding_power = 2;
                 active_opacity = 1.0;
                 inactive_opacity = 1.0;
                 shadow = {
-                  enabled = true;
+                  enabled = lib.mkDefault true;
                   range = 12;
                   render_power = 3;
                 };
                 blur = {
-                  enabled = false;
+                  enabled = lib.mkDefault false;
                 };
               };
               animations.enabled = true;

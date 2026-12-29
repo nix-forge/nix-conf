@@ -4,9 +4,6 @@
   pkgs,
   ...
 }:
-let
-  catalogExtensions = config.lib.vscode.catalogExtensions;
-in
 {
   imports = [ ./python.nix ];
   # Same upstream version as the catalog, with immutable-store metadata and
@@ -19,8 +16,9 @@ in
       message = "The curated Jupyter extension requires VS Code >= 1.105.0; use a compatible editor or omit vscode-languages-notebooks.";
     }
   ];
-  programs.vscode.profiles.default.extensions = [
-    pkgs.vscode-extensions.ms-toolsai.jupyter
-  ]
-  ++ catalogExtensions [ "ms-toolsai.jupyter-renderers" ];
+  programs.vscode.catalogExtensionIds = [ "ms-toolsai.jupyter-renderers" ];
+  programs.vscode.profiles.default = {
+    extensions = [ pkgs.vscode-extensions.ms-toolsai.jupyter ];
+    userSettings."jupyter.experiments.enabled" = false;
+  };
 }

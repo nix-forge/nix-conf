@@ -1,5 +1,6 @@
 {
   config,
+  inputs,
   lib,
   pkgs,
   myLib,
@@ -7,16 +8,66 @@
   ...
 }:
 let
+  inherit (pkgs.workstation-runtime) idleInhibitor;
   writeShellApplication = myLib.writers.writeShellApplication { inherit pkgs; };
-  macShortcuts = config.keyboard.macosShortcuts.enable or false;
+  systemdUtils = import (pkgs.path + "/nixos/lib/utils.nix") {
+    inherit lib pkgs;
+    config = { };
+  };
+  hypr = import ./.hypr.nix { inherit config lib; };
   cfg = config.desktop.idle;
   hyprlandPackage = myLib.desktop.resolveHyprlandPackage { inherit config pkgs osConfig; };
   inherit (pkgs.stdenv.hostPlatform) isLinux;
   nixosOwnsHypridle = osConfig != null && (osConfig.services.hypridle.enable or false);
-  suspendAllowed =
-    osConfig == null
-    || (lib.attrByPath [ "systemd" "sleep" "settings" "Sleep" "AllowSuspend" ] "yes" osConfig) != "no";
+  stockPackage = if nixosOwnsHypridle then osConfig.services.hypridle.package else pkgs.hypridle;
+  # backgroundAppClasses relies on condition retries, where unpatched Hypridle
+  # ignores active inhibitors. Package sets with this flake's overlay carry the
+  # patch already.
+  repairedPackage =
+    if
+      lib.any (patch: lib.hasSuffix "hypridle-condition-inhibitors.patch" (toString patch)) (
+        stockPackage.patches or [ ]
+      )
+    then
+      stockPackage
+    else
+      (import ../../../overlays/temporary { inherit inputs pkgs; }).apply "hypridle-condition-inhibitors"
+        stockPackage;
+  hypridleCommand =
+    package:
+    systemdUtils.escapeSystemdExecArgs [
+      (lib.getExe package)
+      "-c"
+      "${config.xdg.configHome}/hypr/hypridle.conf"
+    ];
   sessionLockUnit = "desktop-session-lock";
+  hyprlock = [
+    (lib.getExe config.programs.hyprlock.package)
+    "--config"
+    "${config.xdg.configHome}/hypr/hyprlock.conf"
+  ];
+  # A locker that cannot start must not leave the session open, so Hyprlock follows it. One
+  # that ended while the session was locked leaves the lock with the compositor, which gives
+  # it to another client only when told to.
+  lockerWithFallback = writeShellApplication {
+    name = "${sessionLockUnit}-locker";
+    text = ''
+      status=0
+      ${lib.escapeShellArgs cfg.locker} || status=$?
+      if ((status == 0)); then
+        exit 0
+      fi
+      echo "The locker ended with status $status; continuing with Hyprlock" >&2
+      allow_restore() {
+        ${hyprctl} eval "hl.config({misc={allow_session_lock_restore=$1}})" || true
+      }
+      allow_restore true
+      status=0
+      ${lib.escapeShellArgs hyprlock} || status=$?
+      allow_restore false
+      exit "$status"
+    '';
+  };
   sessionClient = writeShellApplication {
     name = "${sessionLockUnit}-client";
     text =
@@ -25,15 +76,14 @@ let
           name = "desktop-session-lock-client.sh";
           text = ''
             # shellcheck shell=bash
-            exec @runtime@ client "$@" @locker@ --config @lock_config@
+            exec @runtime@ client "$@" @locker@
           '';
         }
         {
-          runtime =
-            lib.getExe' (import ../../../flake/runtime-packages.nix { inherit pkgs; }).idleInhibitor
-              "desktop-session-lock";
-          locker = lib.escapeShellArg (lib.getExe config.programs.hyprlock.package);
-          lock_config = lib.escapeShellArg "${config.xdg.configHome}/hypr/hyprlock.conf";
+          runtime = lib.getExe' idleInhibitor "desktop-session-lock";
+          locker = lib.escapeShellArgs (
+            if cfg.locker == [ ] then hyprlock else [ (lib.getExe lockerWithFallback) ]
+          );
         };
   };
   sessionLock = writeShellApplication {
@@ -48,9 +98,7 @@ let
           '';
         }
         {
-          runtime =
-            lib.getExe' (import ../../../flake/runtime-packages.nix { inherit pkgs; }).idleInhibitor
-              "desktop-session-lock";
+          runtime = lib.getExe' idleInhibitor "desktop-session-lock";
           systemctl = lib.getExe' pkgs.systemd "systemctl";
           systemd_escape = lib.getExe' pkgs.systemd "systemd-escape";
           hyprctl = lib.getExe' hyprlandPackage "hyprctl";
@@ -65,7 +113,7 @@ let
     name = "desktop-idle-inhibit-check";
     runtimeInputs = [ hyprlandPackage ];
     text = ''
-      exec ${lib.getExe (import ../../../flake/runtime-packages.nix { inherit pkgs; }).idleInhibitor} "$@"
+      exec ${lib.getExe idleInhibitor} "$@"
     '';
   };
   screenCondition = lib.optionalAttrs filterNativeInhibitors {
@@ -80,17 +128,27 @@ let
       wipeCommand
       cfg.onLockCommand
     ]
+    ++ cfg.lockCommands
   );
-  hyprBind = key: command: {
-    _args = [
-      key
-      (lib.generators.mkLuaInline "hl.dsp.exec_cmd(${builtins.toJSON command})")
-    ];
-  };
+  wakeDisplays = "${hyprctl} dispatch 'hl.dsp.dpms({ action = \"enable\" })'";
 in
 {
   options.desktop.idle = {
     enable = lib.mkEnableOption "Hypridle lock, DPMS, and suspend policy";
+
+    package = lib.mkOption {
+      type = lib.types.package;
+      default = if cfg.backgroundAppClasses == [ ] then stockPackage else repairedPackage;
+      defaultText = lib.literalMD ''
+        NixOS's `services.hypridle.package` when it owns the unit, otherwise
+        `pkgs.hypridle`; patched when {option}`desktop.idle.backgroundAppClasses` is set
+      '';
+      description = ''
+        Hypridle run by this policy, including by a NixOS-owned unit. The patched
+        default is only reviewed against this flake's Nixpkgs revision; set the
+        package yourself when using another one with background applications.
+      '';
+    };
 
     backgroundAppClasses = lib.mkOption {
       type = lib.types.listOf lib.types.str;
@@ -99,8 +157,31 @@ in
         Exact Hyprland window classes whose native Wayland idle inhibitors
         may defer suspend but not automatic locking or display sleep.
         Other windows retain their native inhibition. D-Bus screen inhibitors
-        are unaffected. Requires Hyprland and its clients IPC interface.
+        are unaffected. Requires Hyprland and its clients IPC interface, and a
+        {option}`desktop.idle.package` that rechecks inhibitors before retrying
+        a condition, as the default does.
       '';
+    };
+
+    locker = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = ''
+        Command and arguments of the session locker; empty for Hyprlock. It must
+        lock through ext-session-lock, stay in the foreground, and exit with
+        status 0 only when the user has unlocked the session. Hyprlock takes over
+        after any other status, also from a session that stayed locked.
+      '';
+    };
+
+    suspendAllowed = lib.mkOption {
+      type = lib.types.bool;
+      readOnly = true;
+      internal = true;
+      default =
+        osConfig == null
+        || (lib.attrByPath [ "systemd" "sleep" "settings" "Sleep" "AllowSuspend" ] "yes" osConfig) != "no";
+      description = "Whether the host permits suspend.";
     };
 
     recoveryIpcTimeoutSeconds = lib.mkOption {
@@ -125,7 +206,7 @@ in
       type = lib.types.ints.between 10 300;
       default = 30;
       description = ''
-        Input idle time before turning off outputs while Hyprlock is running,
+        Input idle time before turning off outputs while the locker is running,
         even when applications inhibit idle. Already-idle sessions retry the
         lock check every five seconds. Input wakes the display for unlocking.
       '';
@@ -146,6 +227,18 @@ in
         history.
       '';
     };
+
+    lockCommands = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = "Additional desktop feature commands run when the locker confirms the session is locked.";
+    };
+
+    unlockCommands = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = "Desktop feature commands run after the locker unlocks and the outputs wake.";
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -157,6 +250,10 @@ in
       {
         assertion = config.wayland.windowManager.hyprland.enable;
         message = "desktop.idle requires Hyprland for its display power policy.";
+      }
+      {
+        assertion = config.wayland.windowManager.hyprland.configType == "lua";
+        message = "desktop.idle drives display power through Hyprland's Lua dispatchers; set configType to lua.";
       }
       {
         assertion = config.programs.hyprlock.enable;
@@ -198,7 +295,7 @@ in
     };
 
     home.packages = [
-      pkgs.hypridle
+      cfg.package
       sessionLock
     ];
 
@@ -206,12 +303,12 @@ in
       attrs = {
         general = {
           lock_cmd = "${lib.getExe sessionLock} lock";
-          # Wait for Hyprlock to confirm the lock before logind permits sleep.
+          # Wait for the locker to confirm the lock before logind permits sleep.
           inhibit_sleep = 3;
           before_sleep_cmd = "${loginctl} lock-session";
-          after_sleep_cmd = "${hyprctl} dispatch 'hl.dsp.dpms({ action = \"enable\" })'";
+          after_sleep_cmd = wakeDisplays;
           on_lock_cmd = if onLockCommand == "" then "true" else onLockCommand;
-          on_unlock_cmd = "${hyprctl} dispatch 'hl.dsp.dpms({ action = \"enable\" })'";
+          on_unlock_cmd = lib.concatStringsSep "; " ([ wakeDisplays ] ++ cfg.unlockCommands);
         }
         // lib.optionalAttrs filterNativeInhibitors {
           # Chromium requests a native screen inhibitor even for background
@@ -232,22 +329,22 @@ in
             {
               timeout = cfg.displayOffAfterSeconds;
               on-timeout = "${hyprctl} dispatch 'hl.dsp.dpms({ action = \"disable\" })'";
-              on-resume = "${hyprctl} dispatch 'hl.dsp.dpms({ action = \"enable\" })'";
+              on-resume = wakeDisplays;
             }
             // screenCondition
           )
           {
             # Turn off locked displays even while applications prevent sleep.
-            # Retry if the short timeout expires before Hyprlock starts.
+            # Retry if the short timeout expires before the locker starts.
             timeout = cfg.lockedDisplayOffAfterSeconds;
             ignore_inhibit = true;
             condition_cmd = "${lib.getExe sessionLock} running";
             condition_retry = 5;
             on-timeout = "${hyprctl} dispatch 'hl.dsp.dpms({ action = \"disable\" })'";
-            on-resume = "${hyprctl} dispatch 'hl.dsp.dpms({ action = \"enable\" })'";
+            on-resume = wakeDisplays;
           }
         ]
-        ++ lib.optional suspendAllowed (
+        ++ lib.optional cfg.suspendAllowed (
           {
             timeout = cfg.suspendAfterSeconds;
             on-timeout = "${systemctl} suspend";
@@ -260,9 +357,17 @@ in
       };
     };
 
-    # NixOS enables the packaged unit automatically with Hyprlock. A Home
-    # Manager-only profile still needs a unit, but defining one on NixOS would
-    # shadow the packaged service and can result in two idle daemons.
+    # The stock NixOS unit can start before UWSM imports the XDG environment.
+    # Point that unit at this profile's managed configuration explicitly.
+    xdg.configFile."systemd/user/hypridle.service.d/50-home-config.conf" = lib.mkIf nixosOwnsHypridle {
+      text = ''
+        [Service]
+        ExecStart=
+        ExecStart=${hypridleCommand cfg.package}
+      '';
+    };
+
+    # A Home Manager-only profile also needs the service and its session hooks.
     systemd.user.services.hypridle = lib.mkIf (!nixosOwnsHypridle) {
       Unit = {
         Description = "Hyprland idle and lock policy";
@@ -270,19 +375,19 @@ in
         After = [ "graphical-session.target" ];
       };
       Service = {
-        ExecStart = "${lib.getExe pkgs.hypridle}";
+        ExecStart = hypridleCommand cfg.package;
         Restart = "on-failure";
         RestartSec = 2;
       };
       Install.WantedBy = [ "graphical-session.target" ];
     };
 
-    wayland.windowManager.hyprland.settings.bind =
-      lib.mkIf config.wayland.windowManager.hyprland.enable
-        (
-          lib.mkAfter [
-            (hyprBind (if macShortcuts then "SUPER + CTRL + Q" else "SUPER + L") "${loginctl} lock-session")
-          ]
-        );
+    wayland.windowManager.hyprland.settings.bind = lib.mkIf hypr.lua (
+      lib.mkAfter [
+        (hypr.exec (
+          if hypr.macShortcuts then "SUPER + CTRL + Q" else "SUPER + L"
+        ) "${loginctl} lock-session")
+      ]
+    );
   };
 }

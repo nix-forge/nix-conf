@@ -32,7 +32,7 @@ in
     deploymentIdentity = lib.mkOption {
       type = lib.types.strMatching "([A-Za-z0-9][A-Za-z0-9._-]{0,127})?";
       default = "";
-      description = "Stable nonsecret identity selected by an operational deployment overlay. Later activations must preserve it.";
+      description = "Stable nonsecret identity for the installed system. Later activations must preserve it.";
     };
     checkDeploymentIdentity = lib.mkOption {
       type = lib.types.bool;
@@ -91,7 +91,7 @@ in
               actual="$(<"$identity_file")"
               if [[ ! $actual =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ || $actual != "$expected" ]]; then
                 echo 'refusing to omit or change the running deployment identity' >&2
-                echo 'use the operational deployment flake; an intentional migration must explicitly disable the identity check' >&2
+                echo 'use a configuration with the installed deployment identity; an intentional migration must explicitly disable the identity check' >&2
                 exit 1
               fi
             fi

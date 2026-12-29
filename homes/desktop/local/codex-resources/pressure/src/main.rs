@@ -164,7 +164,17 @@ fn collect(
     paging
         .as_object_mut()
         .ok_or("Invalid paging")?
-        .retain(|k, _| ["pswpin", "pswpout", "pgmajfault"].contains(&k.as_str()));
+        .retain(|k, _| {
+            [
+                "pswpin",
+                "pswpout",
+                "pgmajfault",
+                "zswpin",
+                "zswpout",
+                "zswpwb",
+            ]
+            .contains(&k.as_str())
+        });
     let old = &previous["paging"]["counters"];
     let elapsed = now - number(&previous["time"]);
     let mut rates = Value::Null;

@@ -35,11 +35,13 @@ in
         assertion = isLinux;
         message = "desktop.bar is supported on Linux only.";
       }
+      {
+        # One panel avoids duplicate status indicators, tray hosts, and
+        # notification affordances.
+        assertion = !config.programs.waybar.enable;
+        message = "desktop.bar runs Ironbar; disable programs.waybar.";
+      }
     ];
-
-    # Ironbar replaces Waybar rather than running beside it: one panel avoids
-    # duplicate status indicators, tray hosts, and notification affordances.
-    programs.waybar.enable = lib.mkForce false;
     home.packages = [ pkgs.ironbar ];
 
     xdg.configFile = {

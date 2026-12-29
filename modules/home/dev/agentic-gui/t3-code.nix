@@ -2,6 +2,7 @@
   config,
   lib,
   myLib,
+  osConfig ? null,
   pkgs,
   ...
 }:
@@ -10,7 +11,11 @@ let
   homeDirectory = config.home.homeDirectory;
   cfg = config.programs.t3code;
   enabled = cfg.enable && cfg.package != null;
+  dictation = config.programs.voiceDictation or { };
+  sharesParakeet =
+    (dictation.enable or false) && dictation.modelPackage.pname == "parakeet-unified-en-gguf";
   inherit (pkgs.stdenv.hostPlatform) isLinux isDarwin;
+  useGnomeKeyring = isLinux && (osConfig.services.gnome.gnome-keyring.enable or false);
   codexEnabled = config.programs.codex.enable && config.programs.codex.package != null;
   claudeEnabled = config.programs.claude-code.enable && config.programs.claude-code.package != null;
   opencodeEnabled = config.programs.opencode.enable && config.programs.opencode.package != null;
@@ -22,10 +27,42 @@ let
     ++ lib.optionals opencodeEnabled (
       [ config.programs.opencode.package ] ++ config.programs.opencode.extraPackages
     );
+  # Browsers downloaded by T3 or agent tools need these libraries through
+  # nix-ld. The Linux package points T3 itself at Nixpkgs Chromium.
+  browserLibraries = with pkgs; [
+    alsa-lib
+    at-spi2-atk
+    dbus
+    expat
+    glib
+    libgbm
+    libgcc
+    libx11
+    libxcb
+    libxcomposite
+    libxdamage
+    libxext
+    libxfixes
+    libxkbcommon
+    libxrandr
+    nspr
+    nss
+    systemdLibs
+  ];
+  hostLibraryPath = osConfig.environment.sessionVariables.NIX_LD_LIBRARY_PATH or null;
+  browserEnvironment = {
+    NIX_LD = pkgs.stdenv.cc.bintools.dynamicLinker;
+    NIX_LD_LIBRARY_PATH = lib.concatStringsSep ":" (
+      [ (lib.makeLibraryPath browserLibraries) ] ++ lib.optional (hostLibraryPath != null) hostLibraryPath
+    );
+  };
   # Shared Electron needs the supported launcher hint for native URL registration.
   desktopLauncher = writeShellScript "t3code-desktop-launcher" ''
     export T3CODE_DESKTOP_LAUNCHER_PATH="$0"
-    exec ${lib.getExe cfg.package} "$@"
+    export T3CODE_DISABLE_AUTO_UPDATE=1
+    export NIX_LD=${lib.escapeShellArg browserEnvironment.NIX_LD}
+    export NIX_LD_LIBRARY_PATH=${lib.escapeShellArg browserEnvironment.NIX_LD_LIBRARY_PATH}
+    exec ${lib.escapeShellArg (lib.getExe' cfg.package "t3code-desktop")} "$@"
   '';
   # GUI-only metadata repairs must not restart an unchanged persistent backend.
   serverPackage = (cfg.package.serverPackage or cfg.package).override {
@@ -44,7 +81,7 @@ let
     "--host"
     "127.0.0.1"
     "--port"
-    "3773"
+    (toString cfg.server.listenPort)
     "--base-dir"
     "${homeDirectory}/.t3"
   ];
@@ -74,6 +111,7 @@ let
       "/sbin"
     ];
   }
+  // lib.optionalAttrs isLinux browserEnvironment
   // lib.optionalAttrs codexEnabled { CODEX_HOME = codexHome; }
   // lib.optionalAttrs claudeEnabled { CLAUDE_CONFIG_DIR = config.programs.claude-code.configDir; }
   // lib.optionalAttrs opencodeEnabled (
@@ -107,6 +145,14 @@ let
   };
 in
 {
+  imports = [ ./codex/.home.nix ];
+
+  options.programs.t3code.server.listenPort = lib.mkOption {
+    type = lib.types.port;
+    default = 3773;
+    description = "Loopback port used by the default managed server arguments.";
+  };
+
   config = lib.mkMerge [
     {
       programs.t3code = {
@@ -145,6 +191,40 @@ in
           };
       };
     }
+    (lib.mkIf (enabled && sharesParakeet) {
+      # T3 Code 0.1.8 verifies the catalog checksum when it first opens this file.
+      home.file.".t3/userdata/speech/models/parakeet-unified-en-0.6b-Q8_0.gguf".source =
+        dictation.modelPackage.modelFile;
+      programs.t3code.userSettings = {
+        speechModelId = "handy-computer/parakeet-unified-en-0.6b-gguf";
+        speechModelUnloadTimeout = "min_5";
+      };
+    })
+    (lib.mkIf (enabled && cfg.server.enable) {
+      # The Electron app has a separate mutable settings file. When the
+      # persistent service owns the state, start Electron as a client of it.
+      # The application still owns its saved authenticated connections.
+      home.activation.t3codeDesktopSettings =
+        lib.hm.dag.entryBetween (if isLinux then [ "reloadSystemd" ] else [ "setupLaunchAgents" ])
+          [ "linkGeneration" ]
+          (
+            lib.hm.generators.mkImpureConfigMerger {
+              inherit pkgs;
+              format = "json";
+              empty = "{}";
+              jqOperation = "$dynamic * $static";
+              path = "${homeDirectory}/.t3/userdata/desktop-settings.json";
+              mode = "600";
+              staticSettings = (pkgs.formats.json { }).generate "t3code-desktop-settings.json" (
+                {
+                  localEnvironmentEnabled = false;
+                }
+                # Keep Electron's catalog backend consistent across GUI launch environments.
+                // lib.optionalAttrs useGnomeKeyring { linuxPasswordStore = "gnome-libsecret"; }
+              );
+            }
+          );
+    })
     (lib.mkIf (enabled && isLinux) {
       home.sessionVariables = {
         T3CODE_DESKTOP_LAUNCHER_PATH = "${desktopLauncher}";
@@ -165,9 +245,6 @@ in
         defaultApplications."x-scheme-handler/t3code" = [ "t3code.desktop" ];
       };
 
-      # The desktop's local environment must be disabled through its settings API
-      # before activation. It connects to this server and the other host through
-      # saved authenticated routes; the app owns their encrypted connection catalog.
       systemd.user.services.t3code = lib.mkIf cfg.server.enable {
         Unit = {
           X-SwitchMethod = "keep-old";

@@ -7,6 +7,8 @@
 }:
 let
   checkedShellText = myLib.writers.checkedShellText { inherit pkgs; };
+  cmp = lib.getExe' pkgs.diffutils "cmp";
+  install = lib.getExe' pkgs.coreutils "install";
 in
 {
   # nct6683 only monitors this MSI board; its PWM attributes are read-only.
@@ -18,9 +20,11 @@ in
 
   programs.coolercontrol.enable = true;
 
-  # CoolerControl edits its own device IDs, calibration and profiles. Store
-  # these in persistent service state, seeded once, rather than an immutable
-  # /etc file. Retain the packaged notify/watchdog/shutdown behavior.
+  # CoolerControl rewrites its own configuration, so keep that in persistent
+  # service state rather than an immutable /etc file. Install a file only when
+  # its source here changes: rewiring then reaches a machine that already has
+  # state, and edits made in the application survive ordinary restarts. The
+  # replaced file stays beside it as *.previous.
   systemd.services.coolercontrold = {
     after = [ "systemd-modules-load.service" ];
     environment.CC_CONFIG_DIR = "/var/lib/coolercontrol";
@@ -32,9 +36,20 @@ in
     preStart = checkedShellText {
       name = "seed-coolercontrol-config";
       text = ''
-        if [ ! -e /var/lib/coolercontrol/config.toml ]; then
-          ${lib.getExe' pkgs.coreutils "install"} -m 0600 ${./fans.toml} /var/lib/coolercontrol/config.toml
-        fi
+        seed() {
+          local source=$1 target=/var/lib/coolercontrol/$2
+          if ${cmp} -s -- "$source" "$target.seed"; then
+            return
+          fi
+          if [ -e "$target" ]; then
+            ${install} -m 0600 -- "$target" "$target.previous"
+          fi
+          ${install} -m 0600 -- "$source" "$target"
+          # Record the source last, so an interrupted start installs it again.
+          ${install} -m 0600 -- "$source" "$target.seed"
+        }
+        seed ${./fans.toml} config.toml
+        seed ${./fan-names.toml} overrides.toml
       '';
     };
   };

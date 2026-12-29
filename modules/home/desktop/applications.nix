@@ -5,22 +5,23 @@
   ...
 }:
 let
-  macShortcuts = config.keyboard.macosShortcuts.enable or false;
-  desktopMod = if macShortcuts then "CTRL + ALT + SUPER" else "SUPER";
+  hypr = import ./.hypr.nix { inherit config lib; };
   cfg = config.desktop.applications;
   inherit (pkgs.stdenv.hostPlatform) isLinux;
   graphicalCommand =
     command: lib.optionalString (cfg.sessionLauncher != null) "${cfg.sessionLauncher} " + command;
-  hyprBind = key: command: {
-    _args = [
-      key
-      (lib.generators.mkLuaInline "hl.dsp.exec_cmd(${builtins.toJSON command})")
-    ];
-  };
 in
 {
   options.desktop.applications = {
     enable = lib.mkEnableOption "desktop applications and device-management front ends";
+
+    fileManagerPackage = lib.mkPackageOption pkgs "nautilus" { };
+
+    fileManagerDesktopId = lib.mkOption {
+      type = lib.types.str;
+      default = "org.gnome.Nautilus.desktop";
+      description = "Desktop entry of fileManagerPackage, used as the directory handler.";
+    };
 
     networkBackend = lib.mkOption {
       type = lib.types.enum [
@@ -53,6 +54,7 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    warnings = hypr.luaWarnings "desktop.applications";
     assertions = [
       {
         assertion = isLinux;
@@ -68,7 +70,7 @@ in
     # The applications remain useful in a standalone Home Manager profile as
     # long as its host provides the conventional D-Bus services.
     home.packages = [
-      pkgs.nautilus
+      cfg.fileManagerPackage
       pkgs.file-roller
       pkgs.blueman
       pkgs.pwvucontrol
@@ -95,15 +97,17 @@ in
       '';
     };
 
-    wayland.windowManager.hyprland.settings.bind =
-      lib.mkIf config.wayland.windowManager.hyprland.enable
-        (lib.mkAfter [ (hyprBind "${desktopMod} + E" (graphicalCommand (lib.getExe pkgs.nautilus))) ]);
+    wayland.windowManager.hyprland.settings.bind = lib.mkIf hypr.lua (
+      lib.mkAfter [
+        (hypr.exec "${hypr.appMod} + E" (graphicalCommand (lib.getExe cfg.fileManagerPackage)))
+      ]
+    );
 
     xdg.mimeApps = {
       enable = true;
       defaultApplications = {
-        "inode/directory" = [ "org.gnome.Nautilus.desktop" ];
-        "application/x-gnome-saved-search" = [ "org.gnome.Nautilus.desktop" ];
+        "inode/directory" = [ cfg.fileManagerDesktopId ];
+        "application/x-gnome-saved-search" = [ cfg.fileManagerDesktopId ];
       };
     };
   };

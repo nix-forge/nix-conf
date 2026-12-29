@@ -1,6 +1,6 @@
 --- a/torrentdownload.yml
 +++ b/torrentdownload.yml
-@@ -114,6 +114,9 @@
+@@ -122,6 +122,9 @@
        attribute: href
  
  search:
@@ -10,8 +10,8 @@
    paths:
      - path: "{{ if .Keywords }}search{{ re_replace .Config.sort \"_\" \"\" }}?q={{ .Keywords }}{{ else }}/{{ end }}"
  
-@@ -128,6 +131,9 @@
-           args: ["[^A-Za-z]+", ""] # strip everything but letters
+@@ -136,6 +139,9 @@
+           args: ["[^A-Za-z0-9]+", ""] # strip everything but letters and digits
      title:
        selector: div.tt-name > a[href^="/"]
 +      filters:

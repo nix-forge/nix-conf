@@ -1,9 +1,15 @@
-{ lib, pkgs, ... }:
+{
+  inputs,
+  lib,
+  pkgs,
+  ...
+}:
 let
+  fixes = import ../../../overlays/temporary { inherit inputs pkgs; };
   pdfPython = pkgs.python3.withPackages (ps: [
     ps.reportlab
     ps.pillow
-    ps.pdfplumber
+    (fixes.apply "pdfplumber-type-stubs" ps.pdfplumber)
     ps.pypdf
   ]);
 in

@@ -14,7 +14,7 @@ let
 in
 {
   # Symlink the desired config directory to the default config directory if not the same
-  home.file.${defaultConfigDir} = lib.mkIf symlinkConfig {
+  home.file.${defaultConfigDir} = lib.mkIf (config.programs.nushell.enable && symlinkConfig) {
     source = config.lib.file.mkOutOfStoreSymlink desiredConfigDir;
   };
 }

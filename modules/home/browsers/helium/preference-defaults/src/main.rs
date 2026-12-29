@@ -90,12 +90,13 @@ fn run() -> Result<()> {
     }
     let policy: Value = serde_json::from_slice(&fs::read(&args[0])?)?;
     let revision = format!(
-        "{}",
+        "{:x}",
         base16ct::HexDisplay(&Sha256::digest(canonical(&policy)?.as_bytes()))
     );
     let path = Path::new(&args[1]);
     let mut prefs: Value = match fs::read(path) {
-        Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|_| serde_json::json!({})),
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .map_err(|err| format!("could not read Helium Preferences JSON: {err}"))?,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => serde_json::json!({}),
         Err(e) => return Err(e.into()),
     };

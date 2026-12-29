@@ -1,0 +1,103 @@
+---
+title: Use a module
+description:
+  Add one module to your flake, change what it sets, and remove it again.
+---
+
+You need Nix 2.27 or newer, and a flake with Home Manager, NixOS or nix-darwin.
+
+## 1. Add the input
+
+```nix title="flake.nix"
+inputs.nix-conf.url = "git+https://github.com/nix-forge/nix-conf";
+
+outputs = { nixpkgs, nix-conf, ... }: {
+  # your configurations
+};
+```
+
+Use `git+https`, as shown. The shorter `github:nix-forge/nix-conf` fails,
+because it leaves out the submodules.
+
+Modules use your nixpkgs, and are developed against `nixos-unstable`. Many also
+work on a stable release. Do not add `inputs.nixpkgs.follows`: a few extra
+packages need the nixpkgs that this repository pins.
+
+## 2. Import a module
+
+<Tabs items={["Home Manager", "NixOS", "macOS"]}>
+<Tab value="Home Manager">
+
+```nix
+homeConfigurations.alice = home-manager.lib.homeManagerConfiguration {
+  pkgs = nixpkgs.legacyPackages.x86_64-linux;
+  modules = [
+    nix-conf.homeModules.dev-git
+    ./home.nix
+  ];
+};
+```
+
+</Tab>
+<Tab value="NixOS">
+
+```nix
+nixosConfigurations.example = nixpkgs.lib.nixosSystem {
+  system = "x86_64-linux";
+  modules = [
+    nix-conf.nixosModules.system-activation-safety
+    { system.activationSafety.enable = true; }
+    ./configuration.nix
+  ];
+};
+```
+
+</Tab>
+<Tab value="macOS">
+
+```nix
+darwinConfigurations.example = nix-darwin.lib.darwinSystem {
+  system = "aarch64-darwin";
+  modules = [
+    nix-conf.darwinModules.security-pam
+    { system.primaryUser = "alice"; }
+    ./configuration.nix
+  ];
+};
+```
+
+</Tab>
+</Tabs>
+
+You need no overlay and no `specialArgs`. Rebuild as usual.
+
+Many modules take effect when you import them. Others wait for an `enable`
+option or other settings. [Modules](./modules.md) says which.
+
+## 3. Change what it sets
+
+Most settings are defaults, so your own value wins:
+
+```nix
+{
+  programs.git.settings.pull.rebase = false; # dev-git sets true
+}
+```
+
+If Nix reports conflicting definitions, the module insists on that value. Use
+`lib.mkForce`, or copy the file and make it yours. The license is MIT.
+
+To undo everything, remove the import and rebuild.
+
+## If it does not evaluate
+
+| Message                         | What to do                                                              |
+| ------------------------------- | ----------------------------------------------------------------------- |
+| `flake.nix' does not exist`     | Change the input to `git+https://`                                      |
+| `has an unfree license`         | Set `nixpkgs.config.allowUnfree`, or choose another module              |
+| `without required argument`     | Remove `inputs.nixpkgs.follows` from the `nix-conf` input               |
+| `The option ... does not exist` | Update nixpkgs, or see what the module needs in [Modules](./modules.md) |
+
+Still stuck?
+[Open an issue](https://github.com/nix-forge/nix-conf/issues/new/choose) with
+the module name, your nixpkgs revision and the error.

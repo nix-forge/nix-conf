@@ -1,0 +1,1 @@
+{ programs.classicMouseScroll.enable = true; }

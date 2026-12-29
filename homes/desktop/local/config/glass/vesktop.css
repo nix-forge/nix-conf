@@ -1,0 +1,58 @@
+/**
+ * @name Glass
+ * @description Frosted menus and autocomplete. Everything else stays opaque.
+ */
+
+/*
+ * Discord renames its hashed classes, so roles come first and class names are
+ * matched without the hash. The glass sits on a pseudo-element: a filter on the
+ * menu itself would confine the blur of anything opened inside it.
+ */
+:where([role="menu"]) {
+  position: relative;
+}
+
+[role="menu"]:not([role="dialog"] *) {
+  isolation: isolate;
+  background: transparent !important;
+  border-color: transparent !important;
+  border-radius: 13px !important;
+  box-shadow: none !important;
+  /* The dark reds are unreadable over a white image. */
+  --text-feedback-critical: #ffb3ad !important;
+  --icon-feedback-critical: #ffb3ad !important;
+  --border-subtle: rgb(255 255 255 / 0.14) !important;
+}
+
+[role="menu"]:not([role="dialog"] *)::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border-radius: 13px;
+  pointer-events: none;
+}
+
+[role="menu"]:not([role="dialog"] *)::before,
+[class*="autocomplete_"]:not([class*="autocomplete_"] *) {
+  background: rgb(43 43 45 / 0.83) !important;
+  backdrop-filter: blur(14px) saturate(1.7);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.25),
+    inset 0 -1px 0 rgb(255 255 255 / 0.25),
+    inset 1px 0 0 rgb(255 255 255 / 0.1),
+    inset -1px 0 0 rgb(255 255 255 / 0.1),
+    0 4px 16px rgb(0 0 0 / 0.26) !important;
+}
+
+[role="menu"]:not([role="dialog"] *) [role^="menuitem"] {
+  border-radius: 6px;
+}
+
+[class*="autocomplete_"]:not([class*="autocomplete_"] *) {
+  border-radius: 13px !important;
+}
+
+[class*="autocomplete_"] [class*="autocomplete_"] {
+  background: transparent !important;
+}

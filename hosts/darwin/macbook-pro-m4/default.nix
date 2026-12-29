@@ -1,25 +1,18 @@
-{
-  lib,
-  modules,
-  inputs,
-  ...
-}:
+{ modules, inputs, ... }:
+let
+  user = "ianmh";
+in
 {
   system = "aarch64-darwin";
-  hostName = "Ian-MBP";
-
-  secrets = {
-    publicKey = lib.removeSuffix "\n" (builtins.readFile ./local/nix-seal/identity.pub);
-  };
+  hostName = (import ../../shared/local/network-topology.nix).macbook.localHostName;
 
   nixpkgsArgs = (import ./local/package-policy.nix { }).lib.targetPackagePolicy inputs;
 
   modules = with modules; [
-    # Original nix-darwin compatibility generation for this installation.
-    # Raising this is a migration decision, not a routine upgrade.
-
     ## Base
+    { system.primaryUser = user; }
     determinate
+    flakehub-login
     nix-settings
     registry
     cache
@@ -32,12 +25,11 @@
     stylix
     fonts
     ssh
-    # nix-darwin defaults this to false. Link system package completions so
-    # Bash users outside Home Manager receive packaged completions as well.
+    services-ssh-post-quantum
   ];
 
-  homes.ianmh = {
-    config = "ianmh@macbook-pro-m4";
+  homes.${user} = {
+    config = "${user}@macbook-pro-m4";
     user = {
       description = "IanHollow";
       shell = inputs.nixpkgs.legacyPackages.aarch64-darwin.bashInteractive;

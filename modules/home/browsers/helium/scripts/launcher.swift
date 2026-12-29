@@ -3,6 +3,7 @@ import Foundation
 
 // Launch Services delivers URLs and files as application events, not argv.
 // This helper has its own identity; the vendor browser bundle stays unchanged.
+@MainActor
 final class Launcher: NSObject, NSApplicationDelegate {
   private var arguments = Array(CommandLine.arguments.dropFirst())
   private var scheduled = false

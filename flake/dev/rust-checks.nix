@@ -1,8 +1,12 @@
-_: {
+{ mainInputs, ... }: {
   perSystem =
-    { pkgs, ... }:
+    { pkgs, system, ... }:
     let
       workspace = import ../rust-workspace.nix { inherit pkgs; };
+      # Package checks build the derivations that `packages` exposes, which
+      # come from the main lock. Build them from `workspace` again once the
+      # two locks cannot name different Nixpkgs revisions.
+      shipped = import ../rust-workspace.nix { pkgs = mainInputs.nixpkgs.legacyPackages.${system}; };
       clippyExclusions = pkgs.lib.concatMapStrings (
         crate: " --exclude ${pkgs.lib.escapeShellArg crate}"
       ) workspace.unsupportedCrates;
@@ -11,7 +15,7 @@ _: {
       checks =
         pkgs.lib.mapAttrs' (
           _: package: pkgs.lib.nameValuePair "rust-${package.pname}" package
-        ) workspace.supportedPackages
+        ) shipped.supportedPackages
         // {
           rust-quality = pkgs.rustPlatform.buildRustPackage (
             workspace.commonBuildArgs

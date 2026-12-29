@@ -1,133 +1,161 @@
 # These declarations expose missing credentials through nix-seal's bootstrap
 # plan. Values are created and sealed on the administrator host, never here.
+# A changed secret restarts only the running units listed in restartUnits, so
+# list every long-running reader. Units that require a listed unit follow it.
 _: {
   nixSeal.secrets = {
     homelab-sonarr-username = {
-      phase = "services";
       restartUnits = [ "homelab-web-auth-sonarr.service" ];
     };
     homelab-sonarr-password = {
-      phase = "services";
       restartUnits = [ "homelab-web-auth-sonarr.service" ];
     };
     homelab-radarr-username = {
-      phase = "services";
       restartUnits = [ "homelab-web-auth-radarr.service" ];
     };
     homelab-radarr-password = {
-      phase = "services";
       restartUnits = [ "homelab-web-auth-radarr.service" ];
     };
     homelab-lidarr-username = {
-      phase = "services";
       restartUnits = [ "homelab-web-auth-lidarr.service" ];
     };
     homelab-lidarr-password = {
-      phase = "services";
       restartUnits = [ "homelab-web-auth-lidarr.service" ];
     };
     homelab-prowlarr-username = {
-      phase = "services";
       restartUnits = [ "homelab-web-auth-prowlarr.service" ];
     };
     homelab-prowlarr-password = {
-      phase = "services";
       restartUnits = [ "homelab-web-auth-prowlarr.service" ];
     };
     homelab-bazarr-username = {
-      phase = "services";
       restartUnits = [ "homelab-web-auth-bazarr.service" ];
     };
     homelab-bazarr-password = {
-      phase = "services";
       restartUnits = [ "homelab-web-auth-bazarr.service" ];
     };
     homelab-jellyfin-admin-username = {
-      phase = "services";
       restartUnits = [
         "homelab-integrate-jellyfin.service"
         "homelab-integrate-seerr.service"
       ];
     };
     homelab-jellyfin-viewer-username = {
-      phase = "services";
       restartUnits = [
         "homelab-integrate-jellyfin.service"
         "homelab-integrate-seerr.service"
       ];
     };
     homelab-seerr-admin-email = {
-      phase = "services";
       restartUnits = [ "homelab-integrate-seerr.service" ];
     };
     homelab-indexer-proxy-username = {
-      phase = "services";
       restartUnits = [
         "microsocks.service"
         "homelab-integrate-prowlarr.service"
       ];
     };
     homelab-navidrome-admin-username = {
-      phase = "services";
       restartUnits = [ "music-discovery-bootstrap.service" ];
     };
     homelab-navidrome-service-username = {
-      phase = "services";
       restartUnits = [ "music-discovery-bootstrap.service" ];
     };
     homelab-navidrome-listener-username = {
-      phase = "services";
       restartUnits = [ "music-discovery-bootstrap.service" ];
     };
     homelab-aurral-admin-username = {
-      phase = "services";
       restartUnits = [ "aurral-bootstrap.service" ];
     };
     homelab-aurral-admin-password = {
-      phase = "services";
       restartUnits = [ "aurral-bootstrap.service" ];
     };
-    homelab-qbittorrent-username.phase = "services";
-    homelab-qbittorrent-password.phase = "services";
-    homelab-qbittorrent-password-hash.phase = "services";
-    homelab-qbittorrent-api-key.phase = "services";
-    homelab-sonarr-api-key.phase = "services";
-    homelab-radarr-api-key.phase = "services";
-    homelab-lidarr-api-key.phase = "services";
-    homelab-prowlarr-api-key.phase = "services";
-    homelab-prowlarr-indexers.phase = "services";
+    homelab-qbittorrent-username = {
+      restartUnits = [ "bookorbit-bootstrap.service" ];
+    };
+    homelab-qbittorrent-password = {
+      restartUnits = [ "bookorbit-bootstrap.service" ];
+    };
+    homelab-qbittorrent-password-hash = {
+      description = "PBKDF2 hash of homelab-qbittorrent-password, as qBittorrent stores it";
+    };
+    homelab-qbittorrent-api-key = {
+      description = "API key from the qBittorrent Web UI, starts with qbt_";
+      restartUnits = [ "qbittorrent.service" ];
+    };
+    homelab-sonarr-api-key = {
+      description = "API key of Sonarr";
+      generate = true;
+      restartUnits = [
+        "homelab-key-sonarr.service"
+        "unpackerr.service"
+      ];
+    };
+    homelab-radarr-api-key = {
+      description = "API key of Radarr";
+      generate = true;
+      restartUnits = [
+        "homelab-key-radarr.service"
+        "unpackerr.service"
+      ];
+    };
+    homelab-lidarr-api-key = {
+      description = "API key of Lidarr";
+      generate = true;
+      restartUnits = [ "homelab-key-lidarr.service" ];
+    };
+    homelab-prowlarr-api-key = {
+      description = "API key of Prowlarr";
+      generate = true;
+      restartUnits = [
+        "homelab-key-prowlarr.service"
+        "bookorbit-bootstrap.service"
+      ];
+    };
+    homelab-prowlarr-indexers = { };
     homelab-indexer-proxy-password = {
-      phase = "services";
       restartUnits = [
         "microsocks.service"
         "homelab-integrate-prowlarr.service"
       ];
     };
-    homelab-bazarr-api-key.phase = "services";
+    homelab-bazarr-api-key = {
+      description = "API key of Bazarr";
+      generate = true;
+      restartUnits = [ "bazarr.service" ];
+    };
     homelab-subdl-api-key = {
-      phase = "services";
       restartUnits = [ "homelab-integrate-bazarr.service" ];
     };
     homelab-jellyfin-admin-password = {
-      phase = "services";
       restartUnits = [
         "homelab-integrate-jellyfin.service"
         "homelab-integrate-seerr.service"
       ];
     };
     homelab-jellyfin-viewer-password = {
-      phase = "services";
       restartUnits = [
         "homelab-integrate-jellyfin.service"
         "homelab-integrate-seerr.service"
       ];
     };
-    homelab-pocket-id-encryption-key.phase = "services";
-    homelab-identity-realm.phase = "services";
-    homelab-identity-admin-env.phase = "services";
-    homelab-wardrowbe-env.phase = "services";
-    homelab-miniflux-username.phase = "services";
-    homelab-miniflux-password.phase = "services";
+    homelab-pocket-id-encryption-key = { };
+    # Keycloak imports the realm and the bootstrap administrator only on its
+    # first start, so a restart would not apply a change to either.
+    homelab-identity-realm = { };
+    homelab-identity-admin-env = {
+      restartUnits = [ "homelab-actual-identity.service" ];
+    };
+    homelab-wardrowbe-env = {
+      restartUnits = [
+        "wardrowbe-backend.service"
+        "wardrowbe-frontend.service"
+        "wardrowbe-image-worker.service"
+        "wardrowbe-worker.service"
+      ];
+    };
+    homelab-miniflux-username = { };
+    homelab-miniflux-password = { };
   };
 
   nixSeal.templates = {
@@ -136,7 +164,6 @@ _: {
         ADMIN_USERNAME={{nix-seal:homelab-miniflux-username}}
         ADMIN_PASSWORD={{nix-seal:homelab-miniflux-password}}
       '';
-      phase = "services";
       restartUnits = [ "miniflux.service" ];
     };
     homelab-qbittorrent-webui-ini = {
@@ -145,14 +172,12 @@ _: {
         WebUI\Username={{nix-seal:homelab-qbittorrent-username}}
         WebUI\Password_PBKDF2={{nix-seal:homelab-qbittorrent-password-hash}}
       '';
-      phase = "services";
       restartUnits = [ "qbittorrent.service" ];
     };
     homelab-qbittorrent-login-json = {
       content = ''
         {"username":"{{nix-seal:homelab-qbittorrent-username}}","password":"{{nix-seal:homelab-qbittorrent-password}}"}
       '';
-      phase = "services";
       restartUnits = [ "homelab-storage-pressure.service" ];
     };
   };

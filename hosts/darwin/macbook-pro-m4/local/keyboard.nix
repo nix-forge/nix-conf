@@ -1,5 +1,5 @@
 _: {
-  # Both work keyboards expose ordinary F1-F12 without holding Fn. Apple's
-  # hardware-specific Fn/Globe functions remain native to the laptop.
-  system.defaults.NSGlobalDomain."com.apple.keyboard.fnState" = true;
+  # The top row triggers the printed media/brightness actions; hold Fn for F1-F12.
+  # Keep the explicit false: dropping the option would leave macOS's saved value.
+  system.defaults.NSGlobalDomain."com.apple.keyboard.fnState" = false;
 }

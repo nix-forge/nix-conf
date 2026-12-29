@@ -1,12 +1,11 @@
 # Keep the shared helper interface explicit. Adding a file beside a helper must
 # not import it or silently replace an existing export.
 { lib }: {
-  dir = { inherit (import ./dir/collect.nix { inherit lib; }) collectBySuffix; };
+  desktop.resolveHyprlandPackage = import ./desktop/hyprland-package.nix;
 
-  desktop = {
-    inherit (import ./desktop/gtk-css-check.nix { inherit lib; }) mkGtkCssChecker;
-    resolveHyprlandPackage = import ./desktop/hyprland-package.nix;
-  };
+  overrides = { inherit (import ./overrides { inherit lib; }) findUses fingerprint mkRegistry; };
+
+  ssh.postQuantum = import ./ssh/post-quantum.nix { inherit lib; };
 
   systemd.execArgs = import ./systemd/exec-args.nix;
 

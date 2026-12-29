@@ -10,7 +10,7 @@ let
   moduleFormatVersion = 2;
 
   dockutilExe = lib.getExe cfg.package;
-  dockStateHelper = (import ../../../flake/runtime-packages.nix { inherit pkgs; }).dockState;
+  dockStateHelper = pkgs.workstation-runtime.dockState;
 
   absolutePathType = lib.types.strMatching "^/.*";
   appBundlePathType = lib.types.strMatching "^/.+\\.app$";

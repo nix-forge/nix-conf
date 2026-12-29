@@ -48,6 +48,32 @@ in
       '';
     };
 
+    denylists = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.listOf lib.types.str);
+      default.stevenblack = [ "${inputs.stevenblack-hosts}/hosts" ];
+      defaultText = lib.literalExpression ''{ stevenblack = [ "''${inputs.stevenblack-hosts}/hosts" ]; }'';
+      description = ''
+        Blocking lists by group name, in Blocky's source syntax. The default is
+        the StevenBlack list pinned by the flake. The allowlist applies to
+        every group.
+      '';
+    };
+
+    negativeCacheTime = lib.mkOption {
+      type = lib.types.str;
+      default = "5m";
+      example = "30s";
+      description = ''
+        How long missing names stay cached. A shorter time lets ACME DNS-01
+        challenges see new records during propagation.
+      '';
+    };
+
+    blockPlaintextEgress = lib.mkEnableOption ''
+      dropping the host's own port 53 traffic on non-loopback interfaces, so
+      that no process can bypass the encrypted resolver path
+    '';
+
     rebindingAllowlist = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
@@ -62,6 +88,10 @@ in
   config = lib.mkIf cfg.enable {
     services.resolved.enable = lib.mkDefault true;
     assertions = [
+      {
+        assertion = !cfg.blockPlaintextEgress || config.networking.nftables.enable;
+        message = "networking.dnsBlocker.blockPlaintextEgress requires networking.nftables.enable.";
+      }
       {
         assertion =
           cfg.bootstrapUpstreams != [ ]
@@ -114,21 +144,23 @@ in
         };
         bootstrapDns = map (upstream: { inherit upstream; }) cfg.bootstrapUpstreams;
 
-        # StevenBlack is pinned in flake.lock and read directly from the Nix
-        # store. A list update is therefore reproducible and reviewable, never
+        # The default list is pinned in flake.lock and read directly from the
+        # Nix store. A list update is therefore reproducible and reviewable, never
         # a silent runtime policy change from a network download.
         blocking = {
           blockType = "nxDomain";
           blockTTL = "15m";
-          denylists.stevenblack = [ "${inputs.stevenblack-hosts}/hosts" ];
-          clientGroupsBlock.default = [ "stevenblack" ];
+          inherit (cfg) denylists;
+          clientGroupsBlock.default = builtins.attrNames cfg.denylists;
           loading = {
             refreshPeriod = "0s";
             strategy = "blocking";
             concurrency = 1;
           };
         }
-        // lib.optionalAttrs (cfg.allowlist != [ ]) { allowlists.stevenblack = cfg.allowlist; };
+        // lib.optionalAttrs (cfg.allowlist != [ ]) {
+          allowlists = builtins.mapAttrs (_: _: cfg.allowlist) cfg.denylists;
+        };
 
         # Rebinding protection applies before cache delivery. The short
         # negative cache and bounded positive cache make a mistaken block or
@@ -139,7 +171,7 @@ in
         };
         caching = {
           maxItemsCount = 20000;
-          cacheTimeNegative = "5m";
+          cacheTimeNegative = cfg.negativeCacheTime;
           prefetching = false;
         };
 
@@ -172,6 +204,23 @@ in
       DNSOverTLS = false;
       DNSSEC = lib.mkDefault false;
     };
+
+    # Namespaced DNS carried inside a VPN is outside this host output hook, and
+    # loopback stays open for resolved and Blocky.
+    networking.nftables.tables.desktop-dns-privacy = lib.mkIf cfg.blockPlaintextEgress {
+      family = "inet";
+      content = ''
+        chain block-plaintext-dns {
+          type filter hook output priority filter; policy accept;
+          oifname != "lo" tcp dport 53 drop
+          oifname != "lo" udp dport 53 drop
+        }
+      '';
+    };
+
+    # The upstream unit pulls in network-online.target but starts its DoH
+    # bootstrap immediately unless it is also ordered after it.
+    systemd.services.blocky.after = [ "network-online.target" ];
 
     # NixOS's Blocky service is already strongly sandboxed. The listener is
     # unprivileged, so remove the generic bind-service capability and further

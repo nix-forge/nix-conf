@@ -1,17 +1,7 @@
-{
-  config,
-  lib,
-  pkgs,
-  ...
-}:
-let
-  catalogExtensions = config.lib.vscode.catalogExtensions;
-in
-{
+{ lib, pkgs, ... }: {
   imports = [ ../default.nix ];
+  programs.vscode.catalogExtensionIds = [ "myriad-dreamin.tinymist" ];
   programs.vscode.profiles.default = {
-    extensions = catalogExtensions [ "myriad-dreamin.tinymist" ];
-
     userSettings = {
       "[typst]" = {
         "editor.defaultFormatter" = "myriad-dreamin.tinymist";

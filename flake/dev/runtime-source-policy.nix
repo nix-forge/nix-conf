@@ -12,7 +12,6 @@ _: {
         ../../modules
         ../../overlays
         ../../scripts
-        ../../site
         ../../templates
       ];
       retiredLanguage =

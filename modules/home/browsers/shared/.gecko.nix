@@ -6,8 +6,8 @@
   configDirectory,
 }:
 let
-  mkExtensionPolicies = import ./extension-policies.nix { inherit lib; };
-  mkUblockPolicy = import ./ublock-policy.nix { inherit lib; };
+  mkExtensionPolicies = import ./.extension-policies.nix { inherit lib; };
+  mkUblockPolicy = import ./.ublock-policy.nix { inherit lib; };
   extensions = suite.extensions.shared // suite.extensions.${browser};
   defaultProfile = lib.findFirst (profile: profile.isDefault) null (lib.attrValues profiles);
   ublockPolicies = lib.optionalAttrs (extensions ? ublockOrigin) {
@@ -22,7 +22,10 @@ in
     suite.systemResolverPolicy
     // suite.geckoPolicies
     // {
-      ExtensionSettings = mkExtensionPolicies extensions;
+      ExtensionSettings = mkExtensionPolicies {
+        inherit extensions;
+        inherit (suite.extensions) blockUnlisted;
+      };
     }
     // ublockPolicies;
   reconcileInstallRegistry = lib.escapeShellArgs [

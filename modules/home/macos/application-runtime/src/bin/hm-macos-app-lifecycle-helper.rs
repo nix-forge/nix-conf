@@ -146,8 +146,8 @@ fn registered(m: &V, a: &V, prefix: &[String]) -> Result<BTreeSet<PathBuf>> {
     args.extend(
         [
             s(m, "registryHelper"),
-            "--query-script",
-            s(m, "queryScript"),
+            "--query-executable",
+            s(m, "queryExecutable"),
             "--registered-paths",
             s(a, "bundleId"),
         ]
@@ -335,14 +335,14 @@ fn enroll(m: &V) -> Result<V> {
     {
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(c[1].split_whitespace().collect::<String>())?;
-        if format!("{}", base16ct::HexDisplay(&sha1::Sha1::digest(&bytes))) == digest {
+        if format!("{:x}", base16ct::HexDisplay(&sha1::Sha1::digest(&bytes))) == digest {
             candidates.push(bytes);
         }
     }
     if candidates.len() != 1 {
         return fail("Could not uniquely match signing certificate to private key identity");
     }
-    let identity = json!({"name":policy["identity"],"keychain":policy["keychain"],"sha1":digest,"sha256":format!("{}",base16ct::HexDisplay(&Sha256::digest(&candidates[0])))});
+    let identity = json!({"name":policy["identity"],"keychain":policy["keychain"],"sha1":digest,"sha256":format!("{:x}",base16ct::HexDisplay(&Sha256::digest(&candidates[0])))});
     if !s(policy, "certificateSha256").is_empty()
         && s(policy, "certificateSha256").to_lowercase() != s(&identity, "sha256")
     {
@@ -365,15 +365,19 @@ fn verify_certificate(path: &Path, identity: &V) -> Result<()> {
         .prefix("hm-app-certificate-")
         .tempdir()?;
     let prefix = dir.path().join("cert");
+    // codesign accepts the optional certificate prefix only in the same argument.
+    let extraction = format!(
+        "--extract-certificates={}",
+        prefix.to_str().ok_or("Invalid path")?
+    );
     command(&[
         "/usr/bin/codesign",
         "--display",
-        "--extract-certificates",
-        prefix.to_str().ok_or("Invalid path")?,
+        &extraction,
         path.to_str().ok_or("Invalid path")?,
     ])?;
     if format!(
-        "{}",
+        "{:x}",
         base16ct::HexDisplay(&Sha256::digest(fs::read(dir.path().join("cert0"))?))
     ) != s(identity, "sha256")
     {
@@ -675,10 +679,19 @@ fn execute(m: &V, mode: &str) -> Result<V> {
     let mut results = vec![];
     if m["manageAll"] == true {
         let selected = selected(m)?;
-        let plans = selected
-            .iter()
-            .map(|a| managed_plan(m, a))
-            .collect::<Result<Vec<_>>>()?;
+        // Report every blocked application at once, so that one activation
+        // attempt is enough to learn what has to be closed or repaired.
+        let mut plans = vec![];
+        let mut blockers = vec![];
+        for a in &selected {
+            match managed_plan(m, a) {
+                Ok(plan) => plans.push(plan),
+                Err(error) => blockers.push(format!("{}: {error}", s(a, "bundle"))),
+            }
+        }
+        if !blockers.is_empty() {
+            return fail(&blockers.join("\n"));
+        }
         let retired = retired(m, &selected)?;
         if !retired.is_empty() && !matches!(mode, "install" | "preflight") {
             return fail("Deselected managed applications remain; activation required");
@@ -690,7 +703,8 @@ fn execute(m: &V, mode: &str) -> Result<V> {
         }
         for plan in plans {
             let result = match mode {
-                "install" => install_managed(m, &plan)?,
+                "install" => install_managed(m, &plan)
+                    .map_err(|error| format!("{}: {error}", s(&plan["app"], "bundle")))?,
                 "preflight" => "safe".into(),
                 _ => {
                     if plan["current"] != true {
@@ -747,7 +761,7 @@ fn execute(m: &V, mode: &str) -> Result<V> {
 fn blocked(e: impl std::fmt::Display) -> V {
     json!({"status":"blocked","error":e.to_string(),"authorization":"unknown"})
 }
-fn perform(m: &V, mode: &str) -> Result<V> {
+fn perform(m: &V, mode: &str) -> Result<(V, bool)> {
     let state = p(m, "stateDirectory");
     check_state(&state)?;
     let mutate = matches!(mode, "install" | "refresh" | "observe");
@@ -757,6 +771,7 @@ fn perform(m: &V, mode: &str) -> Result<V> {
         Err(e) if matches!(mode, "refresh" | "observe") => blocked(e),
         Err(e) => return Err(e),
     };
+    let mut print_report = true;
     if matches!(mode, "refresh" | "observe") {
         let target = state.join("status.json");
         let value = format!("{}\n", serde_json::to_string(&report)?);
@@ -765,7 +780,9 @@ fn perform(m: &V, mode: &str) -> Result<V> {
         } else {
             String::new()
         };
-        if old != value {
+        let changed = old != value;
+        print_report = mode != "observe" || changed;
+        if changed {
             atomic(&target, value.as_bytes(), false)?;
             if report["status"] == "blocked" {
                 let _diagnostic_result = command(&[
@@ -776,7 +793,7 @@ fn perform(m: &V, mode: &str) -> Result<V> {
             }
         }
     }
-    Ok(report)
+    Ok((report, print_report))
 }
 fn owned_recovery(path: &Path, canonical: &Path, a: &V) -> Result<bool> {
     let parent = path.parent().ok_or("Missing parent")?;
@@ -904,7 +921,7 @@ fn validate(m: &V) -> Result<()> {
     for key in [
         "appsDirectory",
         "stateDirectory",
-        "queryScript",
+        "queryExecutable",
         "rsync",
         "registryHelper",
         "selectedApplications",
@@ -947,18 +964,22 @@ fn main() -> std::process::ExitCode {
             )
             .exit();
     }
-    let result = (|| -> Result<V> {
+    let result = (|| -> Result<(V, bool)> {
         let m: V = serde_json::from_slice(&fs::read(&args.manifest)?)?;
         validate(&m)?;
         match args.mode.as_str() {
-            "inventory" => inventory(&m),
-            "enroll-identity" => enroll(&m),
-            "refresh-system" => refresh_system(&m, &args.manifest, args.if_changed),
+            "inventory" => inventory(&m).map(|report| (report, true)),
+            "enroll-identity" => enroll(&m).map(|report| (report, true)),
+            "refresh-system" => {
+                refresh_system(&m, &args.manifest, args.if_changed).map(|report| (report, true))
+            }
             mode => perform(&m, mode),
         }
     })();
-    let report = result.unwrap_or_else(blocked);
-    println!("{report}");
+    let (report, print_report) = result.unwrap_or_else(|error| (blocked(error), true));
+    if print_report {
+        println!("{report}");
+    }
     if report["status"] == "ok" {
         std::process::ExitCode::SUCCESS
     } else {

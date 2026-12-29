@@ -21,10 +21,15 @@ let
   spicePkgs = inputs.spicetify-nix.legacyPackages.${system};
   spicetifyPackage = pkgs.spicetify-cli;
   spotifyPackage = self.packages.${system}.spotify-spotx;
+  supported =
+    self.packages.${system} ? spotify-spotx
+    && lib.meta.availableOn pkgs.stdenv.hostPlatform spotifyPackage;
   metabrainzExtension = pkgs.metabrainz-spicetify-extension;
   spotifyDarwinInstallDir = "${config.home.homeDirectory}/${config.targets.darwin.copyApps.directory}";
   spotifyDarwinApp = "${spotifyDarwinInstallDir}/Spotify.app";
-  inherit ((import ../../flake/runtime-packages.nix { inherit pkgs; })) spotifyPreferences;
+  sharedAppRegistration =
+    (config.macos.applications.enable or false) && (config.macos.applications.manageAll or false);
+  inherit (pkgs.workstation-runtime) spotifyPreferences;
   preferencesRoot =
     if isDarwin then
       "${config.home.homeDirectory}/Library/Application Support/Spotify"
@@ -67,7 +72,7 @@ in
     };
   };
   imports = [ inputs.spicetify-nix.homeManagerModules.default ];
-  config = {
+  config = lib.mkIf supported {
     assertions = [
       {
         assertion = lib.all (
@@ -79,8 +84,9 @@ in
 
     home.activation = {
       # spotify-spotx recursively signs the finished SpotX and Spicetify bundle
-      # in its sandboxed build. Register the copied path without mutating it.
-      registerSpotifyDarwinApp = lib.mkIf isDarwin (
+      # in its sandboxed build. The shared lifecycle registers the copied path
+      # when it manages all apps.
+      registerSpotifyDarwinApp = lib.mkIf (isDarwin && !sharedAppRegistration) (
         lib.hm.dag.entryAfter [ "copyApps" ] (
           myLib.writers.renderBashText { inherit pkgs; } {
             name = "register-darwin-app.sh";

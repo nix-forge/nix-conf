@@ -1,0 +1,42 @@
+/* -- Window frame: keyed once on the body, with nothing painted over it. An
+      installed theme and a light system keep Firefox's own opaque frame. -- */
+
+@media (prefers-color-scheme: dark) {
+  :root[windowtype="navigator:browser"]:not([lwtheme], [mini-window]) {
+    body {
+      background: var(--glass-key) !important;
+      transition: none !important;
+    }
+
+    .browser-toolbar:not(.browser-titlebar),
+    #browser {
+      background-color: transparent !important;
+    }
+
+    /* The active tab and the address field are toolbar capsules, other tabs are bare. */
+    .tab-background,
+    #urlbar:not([popover-open]) > .urlbar-background {
+      border-radius: 999px !important;
+    }
+
+    .tab-background:is([selected], [multiselected]),
+    #urlbar:not([popover-open]) > .urlbar-background {
+      background: var(--glass-fill) !important;
+      box-shadow: var(--glass-rim) !important;
+    }
+
+    /* The edge is the rim's, except where it marks the keyboard focus or several tabs. */
+    .tabbrowser-tab:not([multiselected], .tablist-keyboard-focus)
+      .tab-background[selected],
+    #urlbar:not([popover-open], [focused]) > .urlbar-background {
+      border-color: transparent !important;
+      outline-color: transparent !important;
+    }
+
+    /* An unfocused window is flat: no rim and a faint fill. */
+    &:-moz-window-inactive {
+      --glass-fill: rgb(255 255 255 / 0.04);
+      --glass-rim: none;
+    }
+  }
+}

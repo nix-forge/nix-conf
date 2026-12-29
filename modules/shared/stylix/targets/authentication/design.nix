@@ -13,8 +13,9 @@
     {
       font = config.stylix.fonts.sansSerif.name;
       inherit fontScale;
+      # The steps of the shell's type scale that the greeter uses as well.
       fontSizes = {
-        caption = 13 * fontScale;
+        caption = 12 * fontScale;
         body = 14 * fontScale;
         title = 16 * fontScale;
         clock = 48 * fontScale;
@@ -40,6 +41,12 @@
       timeFormat = "%-I:%M %p";
       dateFormat = "%a, %b %-d";
       inherit colors;
+      # The settings that the lock and the login screen of noctalia-login share.
+      screen = {
+        font = config.stylix.fonts.sansSerif.name;
+        accent = palette.dark.mPrimary;
+        on_accent = palette.dark.mOnPrimary;
+      };
       greeterPalette = {
         primary = palette.dark.mPrimary;
         on_primary = palette.dark.mOnPrimary;

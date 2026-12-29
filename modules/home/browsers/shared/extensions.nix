@@ -62,13 +62,19 @@ let
 in
 {
   options.programs.browserSuite.extensions = {
+    blockUnlisted = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Block, and remove, Firefox and Zen extensions outside the declared sets.
+        Leave disabled to keep add-ons installed through the browser.
+      '';
+    };
+
     shared = lib.mkOption {
       type = lib.types.attrsOf extensionType;
       default = { };
-      description = ''
-        Extensions installed in both Firefox and Zen. Generated browser
-        policies block and remove extensions outside the declared sets.
-      '';
+      description = "Extensions installed in both Firefox and Zen.";
     };
 
     firefox = lib.mkOption {

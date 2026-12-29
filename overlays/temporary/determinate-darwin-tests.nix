@@ -1,8 +1,15 @@
 { lib, ... }: {
   reason = "The Sentry crashdump test needs Crashpad Mach ports denied by the Darwin sandbox.";
-  upstream = "https://api.flakehub.com/f/pinned/DeterminateSystems/nix-src/3.24.2/01a1a784-2356-7ff3-a013-b47d4fd7ed90/source.tar.gz";
+  upstream = "https://api.flakehub.com/f/pinned/DeterminateSystems/nix-src/3.25.0/01a261e8-9ff1-7043-a865-d8f34f23fe08/source.tar.gz";
   removal = "The Sentry crashdump case passes in the strict Darwin sandbox.";
-  reviewedRevision = "a50bd572e04b8824a5bd63ab76e11f30c8c98abb";
+  evidence = [ "https://github.com/nix-forge/nix-conf/actions/runs/38327735034/job/115070216612" ];
+  reviewedSources = {
+    "packaging/everything.nix" = "b33b4c5acb638a017ec41527d30cdb61ba1cd83fad7c66a10ccdf630b4c008cf";
+    "packaging/sentry-native.nix" = "fe172a6b9adb1058dbae8359a1e4ee5d3626a0ef4654ff9f5bccb568c4116a4e";
+    "tests/functional/meson.build" = "f99030a33d7f1b5ff03664d35189c15f66a996b16255fdda1ec0c01e8a3fd4e3";
+    "tests/functional/sentry.sh" = "e75faed8d9612c1e752c683801230191ddb122b99b6ce5c22a7efac0ce594469";
+    "tests/functional/package.nix" = "73c142ed39be715f0c51fc41512fc7bfdb5a70f93e3f884c85c69244ada4a9bd";
+  };
   inputPath = [
     "determinate"
     "inputs"

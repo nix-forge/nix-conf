@@ -1,0 +1,95 @@
+/* ---- Liquid Glass --------------------------------------------------------
+   The compositor draws the material. The browser only paints its key, once per
+   surface; anything above it is white at low alpha. */
+
+:root {
+  --glass-flat: #252525;
+  --glass-fill: rgb(255 255 255 / 0.13);
+  --glass-hover: rgb(255 255 255 / 0.06);
+  --glass-rim:
+    inset 0 1px 0 rgb(255 255 255 / 0.25),
+    inset 0 -1px 0 rgb(255 255 255 / 0.2),
+    inset 0 0 0 1px rgb(255 255 255 / 0.04);
+}
+
+/* -- Popups -- */
+
+/* The margin is room for the compositor's shadow. The autoscroll cursor is a
+   panel too, but a small round image: leave it alone. */
+menupopup,
+panel:not(.autoscroller) {
+  --panel-border-color: transparent !important;
+  --panel-box-shadow: none !important;
+  --panel-box-shadow-margin: 20px !important;
+  --panel-border-radius: 13px !important;
+  --panel-separator-color: rgb(255 255 255 / 0.14) !important;
+}
+
+/* An extension's page picks this colour inline to suit its own text: keep it. */
+menupopup,
+panel:not(.autoscroller, [style*="--panel-background-color"]) {
+  --panel-background-color: var(--glass-key) !important;
+  --panel-text-color: #f5f5f7 !important;
+}
+
+menu,
+menuitem {
+  --menuitem-border-radius: 7px;
+
+  &[_moz-menuactive]:not([disabled]) {
+    background-color: var(--glass-fill) !important;
+    color: #f5f5f7 !important;
+  }
+
+  /* The generated theme gives every item full-strength text. */
+  &[disabled] {
+    color: rgb(255 255 255 / 0.4) !important;
+    background-color: transparent !important;
+  }
+}
+
+/* Shortcuts keep 3:1 on the brightest glass. */
+.menu-accel,
+.subviewbutton[shortcut]::after {
+  color: rgb(255 255 255 / 0.72) !important;
+  opacity: 1 !important;
+}
+
+/* Gecko maps these as subsurfaces of the window, not as xdg_popups, so the
+   compositor gives them no glass. They stay opaque and draw their own edge. */
+#ContentSelectDropdown > menupopup,
+#PopupAutoComplete,
+#invalid-form-popup,
+panel[noautohide="true"]:not(.autoscroller) {
+  --panel-background-color: var(--glass-flat) !important;
+  --panel-border-color: rgb(255 255 255 / 0.1) !important;
+  --panel-box-shadow: 0 4px 16px rgb(0 0 0 / 0.26) !important;
+}
+
+/* A light page would otherwise give its pickers dark text. */
+#ContentSelectDropdown > menupopup,
+#PopupAutoComplete,
+#DateTimePickerPanel {
+  color-scheme: dark !important;
+}
+
+@-moz-document url("chrome://global/content/datetimepicker.xhtml")
+{
+  :root {
+    color-scheme: dark !important;
+    --weekend-font-color: rgb(255 255 255 / 0.72) !important;
+  }
+
+  body {
+    background-color: transparent !important;
+  }
+}
+
+/* Tooltips stay opaque, as on macOS. */
+tooltip {
+  appearance: none !important;
+  background-color: #262626 !important;
+  color: #f5f5f7 !important;
+  border: 1px solid #464646 !important;
+  border-radius: 4px !important;
+}

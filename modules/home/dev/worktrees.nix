@@ -14,7 +14,7 @@ let
       inherit (config.programs.git.maintenance) repositories;
     }
   );
-  implementation = (import ../../../flake/runtime-packages.nix { inherit pkgs; }).devWorktree;
+  implementation = pkgs.workstation-runtime.devWorktree;
   command = writeShellApplication {
     name = "dev-worktree";
     runtimeInputs = [ config.programs.git.package ];
@@ -75,6 +75,8 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    programs.git.enable = lib.mkDefault true;
+
     assertions = [
       {
         assertion = config.programs.git.enable;

@@ -16,6 +16,12 @@
         # Firefox Color is managed extension data for each themed profile.
         programs.firefox.profiles = lib.genAttrs cfg.profileNames (_: {
           extensions.force = lib.mkDefault true;
+          # Sites are designed for the browsers' standard sizes. Upstream derives
+          # these from the interface and terminal sizes, which are a different matter.
+          settings = lib.mkIf cfg.fonts.enable {
+            "font.size.variable.x-western" = lib.mkForce 16;
+            "font.size.monospace.x-western" = lib.mkForce 13;
+          };
         });
       };
     };

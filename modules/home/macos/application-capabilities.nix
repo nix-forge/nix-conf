@@ -67,7 +67,7 @@ let
       }) (lib.filterAttrs (_: feature: feature.enable) app.features);
     }) apps;
   };
-  helper = (import ../../../flake/runtime-packages.nix { inherit pkgs; }).macosApplicationTools;
+  helper = pkgs.workstation-runtime.macosApplicationTools;
   package = writeShellApplication {
     name = "hm-macos-readiness";
     text = ''

@@ -1,17 +1,20 @@
 { config, lib, ... }:
 let
-  network = builtins.fromJSON (builtins.readFile ../../../shared/local/network.json);
-  domain = network.homelabDomain;
-  allowedClientCIDRs = network.raspberryPiAdminClientCIDRs;
+  domain = config.site.network.homelabDomain;
+  allowedClientCIDRs = config.site.network.raspberryPi.adminClientCIDRs;
+  acmeResolverAddress = "127.0.0.1";
+  acmeResolverPort = 5335;
 in
 {
+  imports = [ ../../../shared/local/homelab-acme.nix ];
+
   homelab.operations.lanHttps = {
     enable = true;
     inherit domain;
     certificateHost = domain;
     listenAddresses = [
       "127.0.0.1"
-      network.raspberryPiServerAddress
+      config.site.network.raspberryPi.serverAddress
     ];
     allowedCIDRs = [ "127.0.0.0/8" ] ++ allowedClientCIDRs;
   };
@@ -19,24 +22,34 @@ in
   security.acme = {
     acceptTerms = true;
     certs.${domain} = {
-      dnsProvider = "cloudflare";
-      extraDomainNames = [ "*.${domain}" ];
       credentialFiles.CF_DNS_API_TOKEN_FILE = config.nixSeal.secrets.cloudflare-dns-token.path;
-      group = "nginx";
-      reloadServices = [ "nginx.service" ];
-      dnsResolver = "192.168.40.1:53";
+      dnsResolver = "${acmeResolverAddress}:${toString acmeResolverPort}";
     };
   };
 
-  # The gateway resolver can check the TXT record without direct outbound DNS
-  # access to Cloudflare's authoritative name servers.
-  systemd.services."acme-order-renew-${domain}" = {
-    requires = [ "nix-seal-activate.service" ];
-    after = [ "nix-seal-activate.service" ];
-    environment = {
-      LEGO_DNS_PROPAGATION_DISABLE_ANS = "true";
-      CLOUDFLARE_PROPAGATION_TIMEOUT = "600";
+  # The gateway serves the private application DNS view. ACME must check the
+  # public TXT record through a resolver isolated from that view.
+  services.dnsproxy = {
+    enable = true;
+    package = config.system.packageBuild.pkgs.dnsproxy;
+    settings = {
+      listen-addrs = [ acmeResolverAddress ];
+      listen-ports = [ acmeResolverPort ];
+      upstream = [ "https://cloudflare-dns.com/dns-query" ];
     };
+  };
+
+  systemd.services."acme-order-renew-${domain}" = {
+    requires = [
+      "dnsproxy.service"
+      "nix-seal.service"
+    ];
+    after = [
+      "dnsproxy.service"
+      "network-online.target"
+      "nix-seal.service"
+    ];
+    wants = [ "network-online.target" ];
   };
 
   services.nginx = {
@@ -51,30 +64,22 @@ in
   };
 
   # Keep the admin sites off other VLANs and the Pi's public IPv6 address.
-  networking.firewall.extraInputRules = lib.mkAfter ''
-    ${lib.concatMapStringsSep "\n" (
-      cidr: ''iifname "eth0" ip saddr ${cidr} tcp dport 443 accept comment "Pi HTTPS client"''
-    ) allowedClientCIDRs}
-  '';
+  networking.firewall.sourceScopedRules.https = {
+    interfaces = [ "eth0" ];
+    sources = allowedClientCIDRs;
+    tcpPorts = [ 443 ];
+    comment = "Pi HTTPS client";
+  };
   assertions = [
     {
       assertion =
-        config.networking.nftables.enable
-        && !builtins.elem 443 config.networking.firewall.allowedTCPPorts
-        && !builtins.elem 80 config.networking.firewall.allowedTCPPorts;
-      message = "Pi HTTPS must use a source-scoped firewall rule and no HTTP listener.";
+        builtins.attrNames config.homelab.operations.lanHttps.sites
+        == lib.sort lib.lessThan config.site.network.raspberryPi.httpsSites;
+      message = "site.network.raspberryPi.httpsSites must list the HTTPS sites of this Pi; the desktop dashboard reads it.";
     }
     {
-      assertion =
-        builtins.length (lib.unique network.raspberryPiHttpsSites)
-        == builtins.length network.raspberryPiHttpsSites
-        &&
-          builtins.length (builtins.attrNames config.homelab.operations.lanHttps.sites)
-          == builtins.length network.raspberryPiHttpsSites
-        && lib.all (
-          name: builtins.hasAttr name config.homelab.operations.lanHttps.sites
-        ) network.raspberryPiHttpsSites;
-      message = "The shared Pi HTTPS site inventory must match the Pi's declared HTTPS routes.";
+      assertion = !builtins.elem 80 config.networking.firewall.allowedTCPPorts;
+      message = "Pi HTTPS must not expose an HTTP listener.";
     }
   ];
 }

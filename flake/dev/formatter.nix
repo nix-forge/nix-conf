@@ -1,16 +1,18 @@
-{ inputs, lib, ... }: {
+{
+  inputs,
+  lib,
+  mainInputs,
+  ...
+}:
+{
   imports = [ inputs.treefmt-nix.flakeModule ];
   perSystem = { myLib, pkgs, ... }: {
     treefmt = {
-      # Preserve captured upstream source, logs, and checksums byte for byte.
-      settings.global.excludes = [
-        # Each submodule owns its formatting and source checks.
-        "nix-config-framework/**"
-        "nix-homelab/**"
-        "nix-seal/**"
-        "pkgs/**"
-        "docs/assets/hyprland-upstream-local-20260907/**"
+      settings.global.excludes = map (path: "${path}/**") (import ./.submodules.nix) ++ [
         "**/*.age"
+        "**/*.cms"
+        # nix-seal signs these exact bytes; reformatting breaks the signature.
+        "secrets/*/seal.json"
       ];
       # Keep path-flake checks hermetic in linked worktrees.  treefmt creates a
       # fresh Git repository for its diff check and must not inherit the
@@ -63,13 +65,19 @@
           priority = 300;
         };
         nixf-diagnose = {
-          package =
-            (import ../../overlays/temporary {
-              inherit inputs;
-              pkgs = pkgs.buildPackages;
-            }).apply
-              "nixf-flake-builtins"
-              pkgs.buildPackages.nixf-diagnose;
+          package = pkgs.buildPackages.nixf-diagnose.override {
+            # Take the repaired library from the Nixpkgs pin it is reviewed against.
+            nixf =
+              let
+                mainPkgs = mainInputs.nixpkgs.legacyPackages.${pkgs.stdenv.buildPlatform.system};
+              in
+              (import ../../overlays/temporary {
+                inputs = mainInputs;
+                pkgs = mainPkgs;
+              }).apply
+                "nixd-release"
+                mainPkgs.nixf;
+          };
           enable = true;
           autoFix = false;
           priority = 400;
@@ -107,7 +115,7 @@
         rumdl-check.enable = true;
         typos = {
           enable = true;
-          configFile = ".typos.toml";
+          configFile = ".config/typos.toml";
         };
         prettier = {
           enable = true;
@@ -118,23 +126,9 @@
           ];
           settings.proseWrap = "always";
         };
-        stylua.includes = [ ".luacheckrc" ];
+        stylua.includes = [ ".config/luacheckrc" ];
       };
       settings.formatter = {
-        # Use the same Nixpkgs formatter as JavaScript checks and include Node's
-        # explicit module extensions, which the upstream module omits.
-        prettier = {
-          command = lib.mkForce "${
-            import ./javascript-tools.nix {
-              inherit myLib;
-              pkgs = pkgs.buildPackages;
-            }
-          }/bin/prettier";
-          includes = [
-            "*.mts"
-            "*.cts"
-          ];
-        };
         nix-template = {
           command = "${
             myLib.writers.writeShellApplication { pkgs = pkgs.buildPackages; } {
@@ -160,33 +154,21 @@
           }/bin/format-nix-template";
           includes = [ "*.nix.in" ];
         };
-        dart-format = {
-          command = "${pkgs.buildPackages.dart}/bin/dart";
-          options = [ "format" ];
-          includes = [ "*.dart" ];
-        };
         swift-format = {
           command = "${pkgs.buildPackages.swift-format}/bin/swift-format";
           options = [
             "format"
             "--in-place"
             "--configuration"
-            ".swift-format"
+            "modules/.swift-format"
           ];
           includes = [ "*.swift" ];
         };
-        # Nu templates can contain Nix substitutions that are not valid Nu yet.
-        nufmt = {
-          command = "${pkgs.buildPackages.nufmt}/bin/nufmt";
-          includes = [ "*.nu" ];
-        };
-        shfmt.includes = [ "*.sh.in" ];
-        shellcheck.includes = [ "*.sh.in" ];
         # Spelling suggestions require review, especially for protocol names.
         typos.options = lib.mkForce [
           "--force-exclude"
           "--config"
-          ".typos.toml"
+          ".config/typos.toml"
         ];
       };
     };

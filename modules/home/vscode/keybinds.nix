@@ -31,7 +31,8 @@ in
           (native "meta+shift+f" "workbench.action.findInFiles" "!terminalFocus")
           (native "meta+n" "workbench.action.files.newUntitledFile" "")
           (native "meta+o" "workbench.action.files.openFile" "")
-          (native "meta+w" "workbench.action.closeActiveEditor" "!terminalFocus")
+          (native "meta+w" "workbench.action.closeActiveEditor" "")
+          (native "meta+q" "workbench.action.quit" "")
           (native "meta+shift+t" "workbench.action.reopenClosedEditor" "")
           (native "meta+p" "workbench.action.quickOpen" "")
           (native "meta+shift+p" "workbench.action.showCommands" "")
@@ -40,6 +41,36 @@ in
           (native "meta+e" "workbench.files.action.focusFilesExplorer" "")
           (native "meta+," "workbench.action.openSettings" "")
           (native "meta+/" "editor.action.commentLine" editor)
+          (native "meta+d" "editor.action.addSelectionToNextFindMatch" editor)
+          (native "meta+shift+l" "editor.action.selectHighlights" editor)
+          (native "meta+shift+k" "editor.action.deleteLines" editor)
+          (native "meta+l" "expandLineSelection" editor)
+          (native "meta+u" "cursorUndo" editor)
+          (native "meta+enter" "editor.action.insertLineAfter" editor)
+          (native "meta+shift+enter" "editor.action.insertLineBefore" editor)
+          (native "meta+[" "editor.action.outdentLines" editor)
+          (native "meta+]" "editor.action.indentLines" editor)
+          (native "meta+." "editor.action.quickFix" editor)
+          (native "meta+g" "editor.action.nextMatchFindAction" "editorFocus && !terminalFocus")
+          (native "meta+shift+g" "editor.action.previousMatchFindAction" "editorFocus && !terminalFocus")
+          (native "meta+alt+f" "editor.action.startFindReplaceAction" "editorFocus && !terminalFocus")
+          (native "meta+shift+o" "workbench.action.gotoSymbol" "!terminalFocus")
+          (native "meta+shift+e" "workbench.view.explorer" "")
+          (native "meta+shift+x" "workbench.view.extensions" "")
+          (native "meta+shift+d" "workbench.view.debug" "")
+          (native "meta+shift+m" "workbench.actions.view.problems" "")
+          (native "meta+shift+n" "workbench.action.newWindow" "")
+          (native "meta+j" "workbench.action.togglePanel" "")
+          (native "meta+alt+b" "workbench.action.toggleAuxiliaryBar" "")
+          (native "meta+\\" "workbench.action.splitEditor" "")
+          (native "meta+1" "workbench.action.focusFirstEditorGroup" "")
+          (native "meta+2" "workbench.action.focusSecondEditorGroup" "")
+          (native "meta+3" "workbench.action.focusThirdEditorGroup" "")
+          (native "meta+shift+[" "workbench.action.previousEditor" "")
+          (native "meta+shift+]" "workbench.action.nextEditor" "")
+          (native "meta+=" "workbench.action.zoomIn" "")
+          (native "meta+-" "workbench.action.zoomOut" "")
+          (native "meta+k" "workbench.action.terminal.clear" "terminalFocus")
           (native "meta+left" "cursorHome" editor)
           (native "meta+right" "cursorEnd" editor)
           (native "meta+up" "cursorTop" editor)
@@ -63,7 +94,16 @@ in
           (native "meta+v" "workbench.action.terminal.paste" "terminalFocus")
           (native "meta+a" "workbench.action.terminal.selectAll" "terminalFocus")
           (native "meta+f" "workbench.action.terminal.focusFind" "terminalFocus")
-          (native "meta+w" "workbench.action.terminal.kill" "terminalFocus")
+          # Let the shell receive Ctrl+F. Super+F still opens terminal Find.
+          {
+            key = "ctrl+f";
+            command = "-workbench.action.terminal.focusFind";
+          }
+        ];
+
+        macWordSelection = lib.optionals (macShortcuts && isDarwin) [
+          (native "ctrl+shift+left" "cursorWordLeftSelect" editor)
+          (native "ctrl+shift+right" "cursorWordEndRightSelect" editor)
         ];
 
         mkWhen = clauses: lib.concatStringsSep " && " clauses;
@@ -107,6 +147,7 @@ in
       in
       lib.flatten [
         macBindings
+        macWordSelection
         (lib.optional (macShortcuts && !isDarwin) {
           key = "meta+k tab";
           command = "type";

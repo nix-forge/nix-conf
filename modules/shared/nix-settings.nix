@@ -31,10 +31,12 @@ let
         '';
       }
     );
+  # Hosts size their own builds.
+  buildLimits = lib: {
+    max-jobs = lib.mkDefault "auto";
+    cores = lib.mkDefault 0;
+  };
   sharedSettings = {
-    max-jobs = "auto";
-    cores = 0;
-
     sandbox = true;
     sandbox-fallback = false;
 
@@ -82,28 +84,31 @@ in
       nixAccessTokensId = "nix-access-tokens";
       runtimeFiles = (config.nixSeal.secrets or { }) // (config.nixSeal.templates or { });
       hasNixAccessTokens = builtins.hasAttr nixAccessTokensId runtimeFiles;
-      settings = sharedSettings // {
-        # Restrict daemon access to administrators without assuming a
-        # particular account name. Root is trusted by Nix by default.
-        allowed-users = [
-          "@wheel"
-          "@sudo"
-        ];
-        trusted-users = [
-          "@wheel"
-          "@sudo"
-        ];
+      settings =
+        sharedSettings
+        // buildLimits lib
+        // {
+          # Restrict daemon access to administrators without assuming a
+          # particular account name. Root is trusted by Nix by default.
+          allowed-users = [
+            "@wheel"
+            "@sudo"
+          ];
+          trusted-users = [
+            "@wheel"
+            "@sudo"
+          ];
 
-        experimental-features = sharedSettings.experimental-features ++ [
-          "cgroups"
-          "auto-allocate-uids"
-        ];
+          experimental-features = sharedSettings.experimental-features ++ [
+            "cgroups"
+            "auto-allocate-uids"
+          ];
 
-        auto-allocate-uids = true;
-        use-cgroups = true;
+          auto-allocate-uids = true;
+          use-cgroups = true;
 
-        system-features = [ "uid-range" ];
-      };
+          system-features = [ "uid-range" ];
+        };
     in
     {
       nix = {
@@ -114,7 +119,7 @@ in
       # System-private credentials must never be included by public nix.conf:
       # an unreadable optional include discards its containing configuration.
       systemd.services.nix-daemon = lib.mkIf hasNixAccessTokens {
-        after = [ "nix-seal-activate.service" ];
+        after = [ "nix-seal.service" ];
         environment.NIX_USER_CONF_FILES = "/root/.config/nix/nix.conf";
       };
       system.build.nixRootCredentialInstaller = installRootCredentials myLib pkgs;
@@ -141,18 +146,21 @@ in
       ...
     }:
     let
-      settings = sharedSettings // {
-        # macOS administrators are the only local users allowed to access the
-        # daemon. This remains valid for every account on a host.
-        allowed-users = [
-          "root"
-          "@admin"
-        ];
-        trusted-users = [
-          "root"
-          "@admin"
-        ];
-      };
+      settings =
+        sharedSettings
+        // buildLimits lib
+        // {
+          # macOS administrators are the only local users allowed to access the
+          # daemon. This remains valid for every account on a host.
+          allowed-users = [
+            "root"
+            "@admin"
+          ];
+          trusted-users = [
+            "root"
+            "@admin"
+          ];
+        };
       determinateSettings = settings // {
         min-free = 30 * 1024 * 1024 * 1024;
         max-free = 100 * 1024 * 1024 * 1024;
@@ -216,7 +224,7 @@ in
         # Daemon authorization is intentionally system-level. Home Manager
         # configures only client-safe settings, so a user cannot grant themself
         # daemon access or trusted-user privileges.
-        settings = lib.mkIf (config.nix.package != null) sharedSettings;
+        settings = lib.mkIf (config.nix.package != null) (sharedSettings // buildLimits lib);
         extraOptions = lib.mkIf (config.nix.package != null && hasNixAccessTokens) ''
           !include ${runtimeFiles.${nixAccessTokensId}.path}
         '';

@@ -2,7 +2,6 @@
 let
   myLib = import ../. { inherit lib; };
   inherit (myLib.systemd) execArgs;
-  inherit (myLib.dir) collectBySuffix;
   inherit (myLib.desktop) resolveHyprlandPackage;
   inherit (myLib.templates) renderText;
   template = ./fixtures/text-rendering/template.txt;
@@ -66,21 +65,6 @@ in
       expected = ''"a b" "$$HOME" "%%u" "\"quoted\"" "" "a\\b"'';
     };
   };
-  directory = {
-    testRecursiveCollection = {
-      expr = collectBySuffix "file" ".txt" "items" ./fixtures/collection;
-      expected = {
-        items.first.file = ./fixtures/collection/first.txt;
-        nested.items.second.file = ./fixtures/collection/nested/second.txt;
-      };
-    };
-    testNoMatches = {
-      expr = collectBySuffix "file" ".missing" "items" ./fixtures/collection;
-      expected = {
-        nested = { };
-      };
-    };
-  };
   hyprland = {
     testHomeSelection = {
       expr = resolveHyprlandPackage {
@@ -112,4 +96,7 @@ in
       expected = "fallback";
     };
   };
+  overrides = import ./overrides.nix { inherit lib myLib; };
+  ssh = import ./ssh.nix { inherit lib myLib; };
+  writers = import ./writers.nix { inherit lib myLib; };
 }

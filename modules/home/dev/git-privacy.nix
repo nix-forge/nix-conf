@@ -6,7 +6,7 @@
 }:
 let
   cfg = config.programs.git.emailPrivacy;
-  guard = (import ../../../flake/runtime-packages.nix { inherit pkgs; }).devTools;
+  guard = pkgs.workstation-runtime.devTools;
   command =
     event:
     lib.escapeShellArgs [

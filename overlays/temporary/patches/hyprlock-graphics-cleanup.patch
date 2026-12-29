@@ -1,9 +1,8 @@
 --- a/src/core/hyprlock.cpp
 +++ b/src/core/hyprlock.cpp
-@@ -379,6 +379,7 @@
+@@ -381,5 +381,6 @@
          m_sLoopState.timerCV.notify_all();
-         if (g_pAuth)
-             g_pAuth->terminate();
+         g_pAuth->terminate();
 +        cleanupResources();
          exit(1);
      }

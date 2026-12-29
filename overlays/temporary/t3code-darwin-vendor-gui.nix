@@ -1,16 +1,18 @@
 { pkgs, lib, ... }: {
   reason = "The selected Nixpkgs Darwin GUI runs under shared Electron identity. Use the same official release's intact Developer ID signed vendor app for native identity/consent, without changing the official CLI or persistent backend. Native migration and connection acceptance remain separate.";
-  upstream = "https://github.com/pingdotgg/t3code/releases/tag/v0.1.8";
+  upstream = "https://github.com/pingdotgg/t3code/releases/tag/v0.1.17";
   removal = "The selected official Nixpkgs Darwin package ships the signed vendor GUI and passes signature, provider, encrypted-catalog/Keychain continuity and native connection checks without this integration; retire this fix, extraction helper and regression together.";
-  reviewedRevision = "c555305170f8bdcc9d420912c04cdf3d6d61d08c";
+  reviewedSources = {
+    "pkgs/by-name/t3/t3code" = "45d170e9fc35949ffa3585c951e3193d5550f02fcdf44d747cfebd62d0ad1ac4";
+  };
   inputPath = [ "nixpkgs" ];
   affectedVersions = {
-    from = "0.1.8";
-    until = "0.1.9";
+    from = "0.1.17";
+    until = "0.1.18";
   };
   apply =
     package:
-    if package.version != "0.1.8" then
+    if package.version != "0.1.17" then
       throw "Review the signed T3 vendor release before updating"
     else if !(package ? unwrapped && package ? resourceMonitor && package ? override) then
       throw "Expected official T3 package/override/provider wrapper contract"
@@ -18,8 +20,8 @@
       let
         appName = "T3 Code (Beta)";
         archive = pkgs.fetchurl {
-          url = "https://github.com/pingdotgg/t3code/releases/download/v0.1.8/T3-Code-0.1.8-arm64.zip";
-          hash = "sha256-g5Kk9Zyi13LEQIcfw8/yn7Sv0TT8UhBkiocq0I7MITY=";
+          url = "https://github.com/pingdotgg/t3code/releases/download/v${package.version}/T3-Code-${package.version}-arm64.zip";
+          hash = "sha256-LPFZniLJSPjBp1yzd2+7a58IxkirYoA8uhr8blA+gLE=";
         };
         vendorApp = pkgs.stdenvNoCC.mkDerivation {
           pname = "t3code-darwin-vendor-app";
@@ -57,6 +59,7 @@
             }
             ''
               mkdir -p "$out/bin"
+              ln -s ${lib.escapeShellArg (lib.getExe' package.unwrapped "t3")} "$out/bin/t3"
               ln -s ${lib.escapeShellArg "${vendorApp}/Applications/${appName}.app/Contents/MacOS/${appName}"} "$out/bin/t3code-desktop"
             '';
         # Reuse the official provider-wrapper factory/options, not a second list

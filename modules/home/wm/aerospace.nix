@@ -16,7 +16,7 @@
     lib.mkForce "${config.home.homeDirectory}/${config.targets.darwin.copyApps.directory}/AeroSpace.app/Contents/MacOS/AeroSpace"
   );
 
-  programs.aerospace = {
+  programs.aerospace = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
     enable = true;
     launchd.enable = true;
 

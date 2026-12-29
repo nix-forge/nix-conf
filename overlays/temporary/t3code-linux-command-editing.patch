@@ -1,0 +1,322 @@
+diff --git a/apps/desktop/src/ipc/channels.ts b/apps/desktop/src/ipc/channels.ts
+index 159cd1af2f32498b685e499d16e8179b94079c75..08d54177ec6fe2adc79901d86439f0098e70b9e2 100644
+--- a/apps/desktop/src/ipc/channels.ts
++++ b/apps/desktop/src/ipc/channels.ts
+@@ -12,6 +12,7 @@ export const OPEN_SYSTEM_SETTINGS_CHANNEL = "desktop:open-system-settings";
+ export const PROBE_REMOTE_EDITORS_CHANNEL = "desktop:probe-remote-editors";
+ export const MENU_ACTION_CHANNEL = "desktop:menu-action";
+ export const PASTE_AS_TEXT_CHANNEL = "desktop:paste-as-text";
++export const COMMAND_EDIT_CHANNEL = "desktop:command-edit";
+ export const REVEAL_WINDOW_CHANNEL = "desktop:reveal-window";
+ export const ALLOW_THREAD_POPOUT_CHANNEL = "desktop:allow-thread-popout";
+ export const REVEAL_THREAD_POPOUT_CHANNEL = "desktop:reveal-thread-popout";
+diff --git a/apps/desktop/src/preload.ts b/apps/desktop/src/preload.ts
+index 8b11918b68029c8b3de374fa423265055627ed67..e4744b036b67876e929faa2a22907f76572173f9 100644
+--- a/apps/desktop/src/preload.ts
++++ b/apps/desktop/src/preload.ts
+@@ -60,6 +60,62 @@ if (clientPlatform === "darwin") {
+   window.addEventListener("resize", syncWindowControlInset);
+ }
+ 
++if (clientPlatform === "linux") {
++  const editCommands = new Map([
++    ["c", "copy"],
++    ["v", "paste"],
++    ["x", "cut"],
++    ["a", "selectAll"],
++    ["z", "undo"],
++  ]);
++  const lineBoundaries = new Map([
++    ["ArrowLeft", "lineStart"],
++    ["ArrowRight", "lineEnd"],
++    ["ArrowUp", "documentStart"],
++    ["ArrowDown", "documentEnd"],
++  ]);
++  const wordCommands = new Map([
++    ["ArrowLeft", "wordLeft"],
++    ["ArrowRight", "wordRight"],
++    ["Backspace", "deleteWordLeft"],
++    ["Delete", "deleteWordRight"],
++  ]);
++  window.addEventListener(
++    "keydown",
++    (event) => {
++      if (
++        !event.isTrusted ||
++        event.isComposing ||
++        event.ctrlKey ||
++        event.metaKey === event.altKey
++      ) {
++        return;
++      }
++      const target = event.target;
++      // The terminal surface handles clipboard operations on the displayed output.
++      if (target instanceof HTMLElement && target.classList.contains("t3-ghostty-input")) return;
++      const editable =
++        target instanceof HTMLElement &&
++        (target.isContentEditable ||
++          target instanceof HTMLTextAreaElement ||
++          (target instanceof HTMLInputElement &&
++            ["text", "search", "url", "email", "tel", "password"].includes(target.type)));
++      const key = event.key.toLowerCase();
++      const action = event.metaKey
++        ? ((editable ? lineBoundaries.get(event.key) : undefined) ??
++          (event.shiftKey ? (key === "z" ? "redo" : undefined) : editCommands.get(key)))
++        : editable && !event.shiftKey
++          ? wordCommands.get(event.key)
++          : undefined;
++      if (!action) return;
++      event.preventDefault();
++      event.stopImmediatePropagation();
++      void ipcRenderer.invoke(IpcChannels.COMMAND_EDIT_CHANNEL, action, event.shiftKey);
++    },
++    true,
++  );
++}
++
+ const syncHtmlFullscreen = () => {
+   const element = document.fullscreenElement;
+   // A preview guest's fullscreen surfaces here as its <webview>, which stays inside the window.
+diff --git a/apps/desktop/src/window/DesktopWindow.ts b/apps/desktop/src/window/DesktopWindow.ts
+index dcb94c9c42997b85e87df58644da0df8c614fbe9..04491f71ffb0893742a5415d4d4b7a59719a126a 100644
+--- a/apps/desktop/src/window/DesktopWindow.ts
++++ b/apps/desktop/src/window/DesktopWindow.ts
+@@ -31,6 +31,7 @@ import * as ElectronShell from "../electron/ElectronShell.ts";
+ import * as ElectronTheme from "../electron/ElectronTheme.ts";
+ import * as ElectronWindow from "../electron/ElectronWindow.ts";
+ import {
++  COMMAND_EDIT_CHANNEL,
+   MENU_ACTION_CHANNEL,
+   QUIT_SHORTCUT_CHANNEL,
+   SNAP_SHOT_EVENT_CHANNEL,
+@@ -875,6 +876,52 @@ export const make = Effect.gen(function* () {
+       }
+     });
+ 
++    if (environment.platform === "linux") {
++      const contents = window.webContents;
++      const movement = new Map<string, readonly [string, boolean]>([
++        ["lineStart", ["Home", false]],
++        ["lineEnd", ["End", false]],
++        ["documentStart", ["Home", true]],
++        ["documentEnd", ["End", true]],
++        ["wordLeft", ["Left", true]],
++        ["wordRight", ["Right", true]],
++        ["deleteWordLeft", ["Backspace", true]],
++        ["deleteWordRight", ["Delete", true]],
++      ]);
++      contents.ipc.handle(COMMAND_EDIT_CHANNEL, (event, action: unknown, extend: unknown) => {
++        // Only the focused top-level app can dispatch editing commands.
++        if (event.senderFrame !== contents.mainFrame || !contents.isFocused()) return;
++        switch (action) {
++          case "copy":
++            contents.copy();
++            return;
++          case "paste":
++            contents.paste();
++            return;
++          case "cut":
++            contents.cut();
++            return;
++          case "selectAll":
++            contents.selectAll();
++            return;
++          case "undo":
++            contents.undo();
++            return;
++          case "redo":
++            contents.redo();
++            return;
++        }
++        const destination = typeof action === "string" ? movement.get(action) : undefined;
++        if (!destination) return;
++        const [keyCode, control] = destination;
++        const modifiers: Array<"control" | "shift"> = [];
++        if (control) modifiers.push("control");
++        if (extend === true) modifiers.push("shift");
++        contents.sendInputEvent({ type: "keyDown", keyCode, modifiers });
++        contents.sendInputEvent({ type: "keyUp", keyCode, modifiers });
++      });
++    }
++
+     const quitShortcutHandler = makeQuitShortcutHandler({
+       platform: environment.platform,
+       getMode: () =>
+diff --git a/apps/web/src/components/ThreadTerminalDrawer.tsx b/apps/web/src/components/ThreadTerminalDrawer.tsx
+index 2dbaa8f6443cdaca703e1c261c9d22833255f5ce..9314f8dc2ee30f0c25ec70a1acf395c92835ee93 100644
+--- a/apps/web/src/components/ThreadTerminalDrawer.tsx
++++ b/apps/web/src/components/ThreadTerminalDrawer.tsx
+@@ -809,6 +809,7 @@ function TerminalSessionViewport({
+           void sendTerminalInput(data, readMessages()(msg("Terminal write failed")), "reply"),
+         onResize: (cols, rows) => void resizeTerminal(cols, rows),
+         onSelectionChange: () => {},
++        commandEditing: window.desktopBridge?.getClientPlatform() === "linux",
+         beforeKey: (event) => handleBeforeKey(event),
+         onLinkActivate: (text, event) => handleLinkActivate(text, event),
+         canActivateLink: (text) => canActivateTerminalLink(text),
+diff --git a/apps/web/src/components/settings/ProviderAuthTerminal.tsx b/apps/web/src/components/settings/ProviderAuthTerminal.tsx
+index 2ad21eb38fe9ce5cdbb2594f63e70c049f385e29..17d2dc655fd009c8dd32987e44968c8b73eab06f 100644
+--- a/apps/web/src/components/settings/ProviderAuthTerminal.tsx
++++ b/apps/web/src/components/settings/ProviderAuthTerminal.tsx
+@@ -43,6 +43,7 @@ export default function ProviderAuthTerminal({
+       onReply: (data) => respond({ type: "terminal", data }),
+       onResize: (cols, rows) => respond({ type: "terminal", data: "", size: { cols, rows } }),
+       onSelectionChange: () => {},
++      commandEditing: window.desktopBridge?.getClientPlatform() === "linux",
+       beforeKey: (event) => event.key !== "Tab",
+       onLinkActivate: (url) => {
+         if (/^https?:\/\//i.test(url))
+diff --git a/packages/terminal-ghostty/src/surface.ts b/packages/terminal-ghostty/src/surface.ts
+index 400b1794f455f34d338daca46e67085a92e47d5c..5b82dd768084b06ed30ce6d7aef92bda8edb32d7 100644
+--- a/packages/terminal-ghostty/src/surface.ts
++++ b/packages/terminal-ghostty/src/surface.ts
+@@ -593,6 +593,7 @@ export interface GhosttyTerminalSurfaceOptions {
+   readonly font?: GhosttyTerminalFont;
+   /** Read after font and WASM loading. */
+   readonly visible?: boolean;
++  readonly commandEditing?: boolean;
+   readonly onData: (data: string) => void;
+   /** Input bytes that are not UTF-8, one UTF-16 code unit per byte. */
+   readonly onBinary: (data: string) => void;
+@@ -1333,11 +1334,19 @@ export class GhosttyTerminalSurface {
+     }
+     const mac = isMacPlatform(navigator.platform);
+     const primaryModifier = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
++    const keys = resolveEventKeys(event);
++    const command =
++      this.options.commandEditing && event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
++    const commandCopy = command && keys.has("c");
++    const commandPaste = command && keys.has("v");
++    if (commandCopy || commandPaste || (command && keys.has("x"))) {
++      event.preventDefault();
++      event.stopPropagation();
++      if (keys.has("x")) return;
++    }
+     const selectAllShortcut =
+-      resolveEventKeys(event).has("a") &&
+-      primaryModifier &&
+-      !event.altKey &&
+-      (mac ? !event.shiftKey : event.shiftKey);
++      keys.has("a") &&
++      (command || (primaryModifier && !event.altKey && (mac ? !event.shiftKey : event.shiftKey)));
+     if (selectAllShortcut) {
+       event.preventDefault();
+       event.stopPropagation();
+@@ -1370,12 +1379,15 @@ export class GhosttyTerminalSurface {
+         return;
+       }
+     }
+-    const copyShortcut = isTerminalCopyShortcut(event);
++    const interrupt =
++      this.options.commandEditing && keys.has("c") && event.ctrlKey &&
++      !event.metaKey && !event.altKey && !event.shiftKey;
++    const copyShortcut = commandCopy || (!interrupt && isTerminalCopyShortcut(event));
+     const selection = copyShortcut ? this.getSelection() : "";
+     if (selection.length > 0) {
+       // WebKit can omit copy without DOM selection. Ctrl+Shift+C and Ctrl+Insert need synthesized copy events.
+       this.primeCopy(selection);
+-      if (event.shiftKey || event.key.toLowerCase() === "insert") {
++      if (commandCopy || event.shiftKey || keys.has("insert")) {
+         event.preventDefault();
+         this.input.ownerDocument.execCommand("copy");
+       } else {
+@@ -1410,12 +1422,12 @@ export class GhosttyTerminalSurface {
+       primaryModifier &&
+       !event.altKey &&
+       (mac ? !event.shiftKey : event.shiftKey || event.key.toLowerCase() === "insert");
+-    if (copyChord && copyShortcut) {
++    if ((copyChord || commandCopy) && copyShortcut) {
+       event.preventDefault();
+       event.stopPropagation();
+       return;
+     }
+-    if (isTerminalPasteShortcut(event)) {
++    if (commandPaste || isTerminalPasteShortcut(event)) {
+       const gesture = { code: event.code, readText: "" };
+       this.pasteShortcutGesture = gesture;
+       const clipboard = this.view.navigator.clipboard;
+diff --git a/apps/desktop/src/window/DesktopApplicationMenu.ts b/apps/desktop/src/window/DesktopApplicationMenu.ts
+index aa8f7cceddd3b629104892f70dc43405c251f807..d3e16ce1ebb11e130619dc7b4c2981587847e474 100644
+--- a/apps/desktop/src/window/DesktopApplicationMenu.ts
++++ b/apps/desktop/src/window/DesktopApplicationMenu.ts
+@@ -326,6 +326,10 @@ export const make = Effect.gen(function* () {
+             ? { label: m(msg("Close Window")), click: (_item, window) => window?.close() }
+             : {
+                 role: "quit",
++                // The window's shortcut handler owns keyboard-triggered quit confirmation.
++                ...(environment.platform === "linux"
++                  ? { accelerator: "Super+Q", registerAccelerator: false }
++                  : {}),
+                 label:
+                   environment.platform === "win32"
+                     ? m(msg({ context: "File menu item, quits the app" })`Exit`)
+diff --git a/apps/desktop/src/window/QuitHold.ts b/apps/desktop/src/window/QuitHold.ts
+index 64764d6efc805520c79633a51bdf5fa178ffc899..882ed91538892d9e8f4e16a8fcd88490be1fefed 100644
+--- a/apps/desktop/src/window/QuitHold.ts
++++ b/apps/desktop/src/window/QuitHold.ts
+@@ -35,7 +35,8 @@ export interface QuitShortcutOptions {
+ export function makeQuitShortcutHandler(
+   options: QuitShortcutOptions,
+ ): (event: { preventDefault: () => void }, input: QuitHoldKeyInput) => void {
+-  const modifierKey = options.platform === "darwin" ? "meta" : "control";
++  const acceptsMeta = options.platform === "darwin" || options.platform === "linux";
++  const acceptsControl = options.platform !== "darwin";
+   let watchdog: NodeJS.Timeout | undefined;
+   let holding = false;
+   let mode: QuitConfirmationMode | undefined;
+@@ -92,6 +93,7 @@ export function makeQuitShortcutHandler(
+ 
+   return (event, input) => {
+     const key = input.key.toLowerCase();
++    const isQuitModifier = (acceptsMeta && key === "meta") || (acceptsControl && key === "control");
+     // A non-Latin letter falls back to its physical key, as the menu's quit accelerator does.
+     // Punctuation on the Q key (Dvorak's ') does not.
+     const isQ =
+@@ -109,7 +111,7 @@ export function makeQuitShortcutHandler(
+         const shouldQuit = quitOnRelease;
+         release(false, true);
+         if (shouldQuit) options.quit();
+-      } else if (key === modifierKey) {
++      } else if (isQuitModifier) {
+         if (!quitOnRelease) {
+           release(false, true);
+         } else {
+@@ -120,9 +122,12 @@ export function makeQuitShortcutHandler(
+     }
+     if (input.type !== "keyDown") return;
+ 
+-    const modifierDown = options.platform === "darwin" ? input.meta : input.control;
++    const modifierDown = (acceptsMeta && input.meta) || (acceptsControl && input.control);
+     const extraModifierDown =
+-      (options.platform === "darwin" ? input.control : input.meta) || input.alt || input.shift;
++      (input.meta && (!acceptsMeta || input.control)) ||
++      (input.control && !acceptsControl) ||
++      input.alt ||
++      input.shift;
+     if (input.isAutoRepeat && modifierDown && !extraModifierDown && isQ) {
+       const now = performance.now();
+       repeatCadenceMs = now - (lastRepeatAt === 0 ? heldSince : lastRepeatAt);
+@@ -135,7 +140,7 @@ export function makeQuitShortcutHandler(
+     }
+ 
+     if (!modifierDown || extraModifierDown || !isQ) {
+-      if (key === modifierKey && !extraModifierDown) return;
++      if (isQuitModifier && !extraModifierDown) return;
+ 
+       // release() also runs on fresh keydown after a missing macOS keyUp.
+       if (!input.isAutoRepeat) {
+diff --git a/apps/web/src/components/QuitHoldOverlay.tsx b/apps/web/src/components/QuitHoldOverlay.tsx
+index 61a04698e68dd6bdbd886695aa8899ca9e26d42a..c620b8601a9cc245f5a1686aab883447fa87ce6e 100644
+--- a/apps/web/src/components/QuitHoldOverlay.tsx
++++ b/apps/web/src/components/QuitHoldOverlay.tsx
+@@ -54,7 +54,9 @@ export function QuitHoldOverlay() {
+   const gt = useGT();
+ 
+   if (!visibleMode) return null;
+-  const shortcut = isMacPlatform(navigator.platform) ? "⌘Q" : "Ctrl+Q";
++  const usesCommand =
++    isMacPlatform(navigator.platform) || window.desktopBridge?.getClientPlatform() === "linux";
++  const shortcut = usesCommand ? "⌘Q" : "Ctrl+Q";
+   const message =
+     visibleMode === "hold"
+       ? gt`Hold ${{ shortcut }} or press twice to quit`

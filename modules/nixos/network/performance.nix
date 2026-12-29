@@ -56,6 +56,9 @@ in
     boot.kernelModules = lib.optionals useBbr [ "tcp_bbr" ];
 
     boot.kernel.sysctl = {
+      # Custom kernels can select a different default congestion algorithm.
+      "net.ipv4.tcp_congestion_control" = cfg.congestionControl;
+
       # 1 means PMTU probing remains off for normal paths and is activated only
       # when TCP detects an ICMP black hole. Never use value 2 as a blanket
       # workaround: it unnecessarily changes the initial MSS on every path.
@@ -70,15 +73,14 @@ in
       # Do not retain fq_codel here: it is a sound general default, but it does
       # not supply the pacing contract that BBR is designed to use.
       "net.core.default_qdisc" = "fq";
-      "net.ipv4.tcp_congestion_control" = "bbr";
     };
 
     # Intentionally not set here:
     # - rmem/wmem/netdev backlog: large values trade latency and memory for a
     #   measured high-packet-rate or UDP workload; TCP autotuning is enabled.
-    # - RPS/XPS and IRQ affinity: this desktop's Wi-Fi NIC exposes one RX/TX
-    #   queue, and irqbalance already owns interrupt placement. Forcing CPU
-    #   masks would add IPIs or fight the active balancer.
+    # - RPS/XPS and IRQ affinity: irqbalance owns interrupt placement, and
+    #   many client NICs expose a single RX/TX queue. Forcing CPU masks would
+    #   add IPIs or fight the active balancer.
     # - tcp_ecn, tcp_fastopen, keepalive, or idle slow-start policy: each is
     #   sensitive to middleboxes or application protocols and belongs in a
     #   measured, host- or service-specific change.

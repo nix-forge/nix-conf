@@ -22,7 +22,7 @@ struct Args {
     #[arg(long)]
     state_dir: Option<PathBuf>,
     #[arg(long)]
-    query_script: PathBuf,
+    query_executable: PathBuf,
     #[arg(long,conflicts_with_all=["check","registered_paths"])]
     dry_run: bool,
     #[arg(long, conflicts_with = "registered_paths")]
@@ -65,10 +65,10 @@ fn disabled(dump: &str) -> Result<HashSet<String>> {
     }
     Ok(result)
 }
-async fn paths(script: &Path, identifiers: &[String]) -> Result<BTreeMap<String, Vec<String>>> {
-    let mut args = vec!["-l", "JavaScript", path_text(script)?];
-    args.extend(identifiers.iter().map(String::as_str));
-    let data: Value = serde_json::from_slice(&checked("/usr/bin/osascript", &args).await?.stdout)?;
+async fn paths(executable: &Path, identifiers: &[String]) -> Result<BTreeMap<String, Vec<String>>> {
+    let args = identifiers.iter().map(String::as_str).collect::<Vec<_>>();
+    let data: Value =
+        serde_json::from_slice(&checked(path_text(executable)?, &args).await?.stdout)?;
     let disabled = disabled(&String::from_utf8(
         checked(LSREGISTER, &["-dump"]).await?.stdout,
     )?)?;
@@ -204,7 +204,7 @@ async fn reconcile(args: &Args, directory: &Path, legacy_dir: &Path, state: &Pat
         .iter()
         .map(|a| a.identifier.clone())
         .collect::<Vec<_>>();
-    let before = paths(&args.query_script, &ids).await?;
+    let before = paths(&args.query_executable, &ids).await?;
     let links = legacy(&apps, legacy_dir)?;
     if !args.check {
         if args.dry_run {
@@ -235,7 +235,7 @@ async fn reconcile(args: &Args, directory: &Path, legacy_dir: &Path, state: &Pat
     if args.dry_run {
         return Ok(());
     }
-    let after = paths(&args.query_script, &ids).await?;
+    let after = paths(&args.query_executable, &ids).await?;
     let store = store_app()?;
     for app in &apps {
         let paths = &after[&app.identifier];
@@ -261,7 +261,7 @@ async fn execute(args: Args) -> Result<()> {
     if !args.registered_paths.is_empty() {
         println!(
             "{}",
-            serde_json::to_string(&paths(&args.query_script, &args.registered_paths).await?)?
+            serde_json::to_string(&paths(&args.query_executable, &args.registered_paths).await?)?
         );
         return Ok(());
     }

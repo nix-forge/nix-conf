@@ -40,11 +40,7 @@ in
   boot.lanzaboote.package = writeShellApplication {
     name = "lzbt";
     text = ''
-      exec ${
-        lib.getExe'
-          (import ../../../../../flake/runtime-packages.nix { inherit pkgs; }).desktopStorageRuntime
-          "desktop-guard-boot-install"
-      } ${lib.getExe upstreamLzbt} "$@"
+      exec ${lib.getExe' pkgs.workstation-runtime.desktopStorageRuntime "desktop-guard-boot-install"} ${lib.getExe upstreamLzbt} "$@"
     '';
   };
 

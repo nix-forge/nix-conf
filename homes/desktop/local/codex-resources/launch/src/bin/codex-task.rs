@@ -63,7 +63,7 @@ async fn main_result() -> Result<i32> {
     let prefix = format!(
         "codex-task-{}",
         &format!(
-            "{}",
+            "{:x}",
             base16ct::HexDisplay(&Sha256::digest(thread.as_bytes()))
         )[..32]
     );

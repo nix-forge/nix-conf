@@ -1,16 +1,8 @@
-{
-  config,
-  lib,
-  pkgs,
-  ...
-}:
-let
-  catalogExtensions = config.lib.vscode.catalogExtensions;
-in
-{
+{ lib, pkgs, ... }: {
   imports = [ ../default.nix ];
+
+  programs.vscode.catalogExtensionIds = [ "golang.go" ];
   programs.vscode.profiles.default = {
-    extensions = catalogExtensions [ "golang.go" ];
     userSettings = {
       "[go]"."editor.defaultFormatter" = "golang.go";
       "go.alternateTools" = {
@@ -19,6 +11,7 @@ in
       };
       "go.toolsManagement.autoUpdate" = false;
       "go.toolsManagement.checkForUpdates" = "off";
+      "go.survey.prompt" = false;
       "go.formatTool" = "default";
     };
   };

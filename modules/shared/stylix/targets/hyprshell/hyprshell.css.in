@@ -4,12 +4,18 @@
     color: @base05@;
 }
 
+/* Only the panel is painted, so that glass has one shape to follow. */
+window.background {
+    background: transparent;
+    box-shadow: none;
+}
+
 .monitor {
-    padding: 8px;
-    background: @base00@;
-    border: 1px solid @base03@;
-    border-radius: 16px;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    padding: 14px;
+    background: @panel@;
+    border: @panelBorder@;
+    border-radius: 34px;
+    box-shadow: none;
 }
 
 flowboxchild {
@@ -18,20 +24,20 @@ flowboxchild {
 
 .client,
 .client:hover {
-    font-size: 14px;
+    font-size: @fontSize@pt;
     font-weight: normal;
     color: @base05@;
-    background: @base01@;
+    background: @item@;
     border: 2px solid transparent;
-    border-radius: 10px;
+    border-radius: 16px;
     box-shadow: none;
     outline: none;
 }
 
 .client.active,
 .client.active:hover {
-    background: @base02@;
-    border-color: @base0D@;
+    background: @selected@;
+    border-color: @selectedBorder@;
 }
 
 .client label {

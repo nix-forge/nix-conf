@@ -7,7 +7,7 @@
       browser's generic request gets the configured role provider without
       rewriting a named fallback stack. -->
   <description>
-    Resolve CSS UI generic families to the selected Stylix roles.
+    Resolve CSS UI generic families and macOS and Windows code fonts to the selected Stylix roles.
   </description>
   <match target="pattern">
     <!-- 48-guessfamily prepends its platform UI candidates before this
@@ -49,6 +49,51 @@
     </test>
     <edit name="family" mode="prepend" binding="strong">
       <string>@sansSerifFamily@</string>
+    </edit>
+  </match>
+  <!-- The stock rule lists several math fonts and Chromium gives up when the
+      first one is missing. Every design library selection installs this one. -->
+  <match target="pattern">
+    <test qual="first" name="genericfamily" compare="eq">
+      <const>math</const>
+    </test>
+    <edit name="family" mode="prepend" binding="strong">
+      <string>STIX Two Math</string>
+    </edit>
+  </match>
+  <!-- Font stacks for code usually start with the names of the macOS and
+      Windows system fonts. No Linux package carries them, and Chromium would
+      go on to whatever comes last in the stack. -->
+  <match target="pattern">
+    <test qual="first" name="family" compare="eq">
+      <string>SFMono-Regular</string>
+    </test>
+    <edit name="family" mode="prepend" binding="strong">
+      <string>@monospaceFamily@</string>
+    </edit>
+  </match>
+  <match target="pattern">
+    <test qual="first" name="family" compare="eq">
+      <string>Menlo</string>
+    </test>
+    <edit name="family" mode="prepend" binding="strong">
+      <string>@monospaceFamily@</string>
+    </edit>
+  </match>
+  <match target="pattern">
+    <test qual="first" name="family" compare="eq">
+      <string>Monaco</string>
+    </test>
+    <edit name="family" mode="prepend" binding="strong">
+      <string>@monospaceFamily@</string>
+    </edit>
+  </match>
+  <match target="pattern">
+    <test qual="first" name="family" compare="eq">
+      <string>Consolas</string>
+    </test>
+    <edit name="family" mode="prepend" binding="strong">
+      <string>@monospaceFamily@</string>
     </edit>
   </match>
 </fontconfig>

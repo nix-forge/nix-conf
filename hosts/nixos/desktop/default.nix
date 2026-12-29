@@ -1,24 +1,21 @@
-{
-  lib,
-  modules,
-  inputs,
-  ...
-}:
+{ modules, inputs, ... }:
+let
+  user = "ianmh";
+in
 {
   system = "x86_64-linux";
   hostName = "desktop";
-
-  secrets = {
-    publicKey = lib.removeSuffix "\n" (builtins.readFile ./local/nix-seal/identity.pub);
-  };
 
   nixpkgsArgs = (import ./local/package-policy.nix { }).lib.targetPackagePolicy inputs;
 
   modules = with modules; [
     ## Base system
+    { system.primaryUser = user; }
+    system-primary-user
     base-kernel
     base-wordlist
     determinate
+    flakehub-login
     nixSeal
     nix-settings
     cache
@@ -45,19 +42,20 @@
     hardware-firmware
     hardware-graphics
     hardware-networking
-    network-manager
     network-wireless
+    network-scoped-ingress
     network-performance
     network-resolved
-    network-unbound
     network-wireguard
     network-blocking
     network-fail2ban
-    network-tarpit
     hardware-sound
     hardware-ssd
     hardware-iocost
     system-activation-safety
+    home-manager-conflicts
+    system-journald
+    system-nix-daemon
     network-iwd-profiles
     hardware-storage
     hardware-tpm
@@ -76,15 +74,16 @@
     display-managers-noctalia
     locale-timesync
     services-runners
-    services-application-recovery
+    services-nginx-post-quantum
     ssh
+    services-ssh-post-quantum
     virtualisation-libvirt
 
   ];
 
-  homes.ianmh = {
+  homes.${user} = {
     # Attach the complete home profile to the installed workstation.
-    config = "ianmh@desktop";
+    config = "${user}@desktop";
     user = {
       description = "IanHollow";
       # OpenSSH evaluates remote commands with the account's login shell, so

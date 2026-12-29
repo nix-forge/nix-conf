@@ -1,19 +1,19 @@
-{
+{ lib, ... }: {
   programs.gamemode = {
-    enable = true;
-    enableRenice = true;
+    enable = lib.mkDefault true;
+    enableRenice = lib.mkDefault true;
 
     settings = {
       general = {
         # XanMod uses the upstream scheduler, which does not provide SCHED_ISO.
         # Explicitly keep this off instead of requesting an unavailable policy.
-        softrealtime = "off";
+        softrealtime = lib.mkDefault "off";
 
         # Give games a modest, temporary CPU and I/O scheduling preference
         # without risking priority inversion in GPU driver or compositor work.
-        renice = 10;
-        ioprio = 0;
-        inhibit_screensaver = 1;
+        renice = lib.mkDefault 10;
+        ioprio = lib.mkDefault 0;
+        inhibit_screensaver = lib.mkDefault 1;
       };
     };
   };

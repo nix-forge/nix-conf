@@ -89,14 +89,18 @@
     "zhaofengli"
   ],
   "editor.rulers": [100],
-  "eslint.enable": false,
-  "oxc.enable.oxlint": true,
-  "oxc.enable.oxfmt": false,
+  "tailwindCSS.files.exclude": [
+    "**/.git/**",
+    "**/node_modules/**",
+    "**/.hg/**",
+    "**/.svn/**",
+    "**/.scratch/**"
+  ],
   "rust-analyzer.linkedProjects": [
     "Cargo.toml",
+    "fuzz/Cargo.toml",
     "nix-seal/Cargo.toml",
-    "nix-seal/fuzz/Cargo.toml",
-    "nix-seal/legacy/Cargo.toml"
+    "nix-seal/fuzz/Cargo.toml"
   ],
   "rust-analyzer.check.command": "clippy",
   "rust-analyzer.check.allTargets": true,

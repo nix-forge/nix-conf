@@ -15,20 +15,27 @@ jobs:
     name: Fuzz CRX extraction
     permissions:
       contents: read
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build the CRX converter
-        run: |
-          rustup toolchain install 1.99.0 --profile minimal
-          cargo +1.99.0 build --locked --package helium-crx-to-zip
-          printf 'CRX_CONVERTER=%s/target/debug/helium-crx-to-zip\n' "$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
-      - uses: nix-forge/ci/actions/fuzz-atheris@39cafa3dd86becb2690b363ac69b5a38fe191cb4 # v2.15.0
+          submodules: recursive
+      - uses: nix-forge/ci/actions/setup-nix@39cafa3dd86becb2690b363ac69b5a38fe191cb4 # v2.15.0
         with:
-          target: fuzz/crx_fuzzer.py
+          cache: 'true'
+          cache-scope: crx-fuzz
+          cache-write-mode: read-only
+          cache-restore-compatible: 'true'
+      - name: Fuzz the CRX converter
+        run: |
+          nix develop .#rustFuzz --command bash -euc '
+            cargo fetch --locked --manifest-path fuzz/Cargo.toml
+            CARGO_NET_OFFLINE=true cargo fuzz run crx-extraction -- \
+              -max_total_time=60 -max_len=65536 -timeout=5
+          '
+          git diff --exit-code -- fuzz/Cargo.lock
   queue-completion:
     continue-on-error: true
     name: Queue completion callback

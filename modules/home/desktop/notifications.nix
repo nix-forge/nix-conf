@@ -5,21 +5,15 @@
   ...
 }:
 let
-  macShortcuts = config.keyboard.macosShortcuts.enable or false;
-  desktopMod = if macShortcuts then "CTRL + ALT + SUPER" else "SUPER";
+  hypr = import ./.hypr.nix { inherit config lib; };
   cfg = config.desktop.notifications;
   inherit (pkgs.stdenv.hostPlatform) isLinux;
-  hyprBind = key: command: {
-    _args = [
-      key
-      (lib.generators.mkLuaInline "hl.dsp.exec_cmd(${builtins.toJSON command})")
-    ];
-  };
 in
 {
   options.desktop.notifications.enable = lib.mkEnableOption "SwayNotificationCenter notifications and control centre";
 
   config = lib.mkIf cfg.enable {
+    warnings = hypr.luaWarnings "desktop.notifications";
     assertions = [
       {
         assertion = isLinux;
@@ -86,13 +80,11 @@ in
       Install.WantedBy = [ "graphical-session.target" ];
     };
 
-    wayland.windowManager.hyprland.settings.bind =
-      lib.mkIf config.wayland.windowManager.hyprland.enable
-        (
-          lib.mkAfter [
-            (hyprBind "${desktopMod} + N" "${lib.getExe' pkgs.swaynotificationcenter "swaync-client"} -t")
-            (hyprBind "${desktopMod} + SHIFT + N" "${lib.getExe' pkgs.swaynotificationcenter "swaync-client"} -d")
-          ]
-        );
+    wayland.windowManager.hyprland.settings.bind = lib.mkIf hypr.lua (
+      lib.mkAfter [
+        (hypr.exec "${hypr.appMod} + N" "${lib.getExe' pkgs.swaynotificationcenter "swaync-client"} -t")
+        (hypr.exec "${hypr.appMod} + SHIFT + N" "${lib.getExe' pkgs.swaynotificationcenter "swaync-client"} -d")
+      ]
+    );
   };
 }

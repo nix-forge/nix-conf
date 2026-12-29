@@ -25,13 +25,22 @@ let
       ++ lib.attrValues dirs.extraConfig
     )
   );
-  policy = pkgs.writeText "directory-bookmarks.json" (builtins.toJSON cfg.entries);
-  command = (import ../../../flake/runtime-packages.nix { inherit pkgs; }).directoryBookmarks;
+  userDirectoryEntries = map (path: {
+    inherit path;
+    label = baseNameOf path;
+  }) paths;
+  policy = pkgs.writeText "directory-bookmarks.json" (
+    builtins.toJSON (lib.optionals cfg.includeUserDirectories userDirectoryEntries ++ cfg.entries)
+  );
+  command = pkgs.workstation-runtime.directoryBookmarks;
 in
 {
   options.xdg.directoryBookmarks = {
-    enable = lib.mkEnableOption "additive GTK bookmarks and KDE Places for XDG user directories" // {
-      default = pkgs.stdenv.hostPlatform.isLinux;
+    enable = lib.mkEnableOption "additive GTK bookmarks and KDE Places for XDG user directories";
+    includeUserDirectories = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Pin all configured XDG user directories, including extraConfig, ahead of entries.";
     };
     entries = lib.mkOption {
       type = lib.types.listOf (
@@ -48,13 +57,9 @@ in
           };
         }
       );
-      default = map (path: {
-        inherit path;
-        label = baseNameOf path;
-      }) paths;
+      default = [ ];
       description = ''
-        Directories to add to GTK file managers and file dialogs, and KDE Places.
-        Defaults to all configured XDG user directories, including extraConfig.
+        Extra directories to add to GTK file managers and file dialogs, and KDE Places.
         Existing bookmarks, labels and ordering remain user-controlled. Removing
         an entry here does not remove a bookmark added in an earlier activation.
       '';

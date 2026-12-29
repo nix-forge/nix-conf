@@ -39,15 +39,15 @@
             {
               inherit toolPaths;
               privateConfig = lib.escapeShellArg configPath;
-              dispatcher =
-                lib.getExe
-                  (import ../../../../flake/runtime-packages.nix { inherit pkgs; }).workspaceDispatch;
+              dispatcher = lib.getExe pkgs.workstation-runtime.workspaceDispatch;
             };
       };
       executable = lib.getExe runner;
       common = ''
         Restart=on-failure
         RestartSec=3s
+        RestartSteps=5
+        RestartMaxDelaySec=1min
         UMask=0077
         NoNewPrivileges=yes
         # User-service mount isolation remaps host root ownership. Private
@@ -64,6 +64,7 @@
         ${lib.optionalString (
           name != "database"
         ) "Requires=workspace-database.service\nAfter=workspace-database.service"}
+        ${lib.optionalString (name == "dashboard") "After=workspace-api.service"}
         ${lib.optionalString (name == "edge")
           # Keep retrying the edge's readiness check if an upstream initially
           # fails. Requires would cancel its start job without a restart.

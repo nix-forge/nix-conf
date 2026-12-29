@@ -1,0 +1,67 @@
+/* stylelint-disable selector-type-no-unknown, no-descending-specificity -- Match the GTK CSS nodes and overlay states used by the base theme. */
+/* GtkScrolledWindow owns reveal, fade, drag, and input-device handling. */
+scrollbar,
+scrollbar trough,
+scrollbar.overlay-indicator {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+scrollbar.overlay-indicator:not(.dragging):not(.hovering),
+scrollbar.overlay-indicator.dragging,
+scrollbar.overlay-indicator.hovering {
+  opacity: 1;
+}
+
+scrollbar slider,
+scrollbar.overlay-indicator:not(.dragging):not(.hovering) slider,
+scrollbar.fine-tune slider {
+  min-width: 4px;
+  min-height: 4px;
+  margin: 0;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+  background-color: alpha(@view_fg_color, 0.36);
+  background-image: none;
+  box-shadow: none;
+}
+
+scrollbar.vertical slider,
+scrollbar.overlay-indicator:not(.dragging):not(.hovering).vertical slider {
+  min-height: 32px;
+  margin: 2px 0;
+}
+
+scrollbar.horizontal slider,
+scrollbar.overlay-indicator:not(.dragging):not(.hovering).horizontal slider {
+  min-width: 32px;
+  margin: 0 2px;
+}
+
+scrollbar.vertical:hover slider,
+scrollbar.vertical.hovering slider,
+scrollbar.vertical.dragging slider {
+  min-width: 8px;
+}
+
+scrollbar.horizontal:hover slider,
+scrollbar.horizontal.hovering slider,
+scrollbar.horizontal.dragging slider {
+  min-height: 8px;
+}
+
+scrollbar:hover slider,
+scrollbar.hovering slider,
+scrollbar.dragging slider,
+scrollbar slider:hover:active,
+scrollbar.fine-tune slider:hover,
+scrollbar.fine-tune slider:active {
+  background-color: alpha(@view_fg_color, 0.52);
+}
+
+scrollbar slider:disabled,
+scrollbar.overlay-indicator:not(.dragging):not(.hovering) slider:disabled {
+  background-color: transparent;
+}

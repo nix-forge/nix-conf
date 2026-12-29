@@ -8,7 +8,7 @@ let
   cfg = config.programs.jujutsu.runtimeIdentity;
   destination = "${config.xdg.configHome}/jj/conf.d/90-local-identity.toml";
   gitPackage = if config.programs.git.package == null then pkgs.git else config.programs.git.package;
-  writer = (import ../../../flake/runtime-packages.nix { inherit pkgs; }).devTools;
+  writer = pkgs.workstation-runtime.devTools;
   arguments =
     if cfg.sourceFile != null then
       [

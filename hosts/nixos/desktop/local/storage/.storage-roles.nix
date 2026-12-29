@@ -14,6 +14,7 @@ in
     ;
   gamesMount = "/mnt/games";
   vmImagesMount = "/var/lib/libvirt/images";
+  vmMediaDirectory = "${dataMount}/libvirt-media";
   homelabMount = "/mnt/homelab";
   scratchRoot = "${workMount}/scratch";
   resticCacheRoot = "${cacheRoot}/restic";

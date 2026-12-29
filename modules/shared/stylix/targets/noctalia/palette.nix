@@ -1,18 +1,21 @@
 {
   render = { colors }: {
     dark = {
-      mPrimary = colors.base0D;
-      mOnPrimary = colors.base00;
+      # Controls use the macOS system blue and red with white labels, whatever
+      # the base16 scheme picks for its own.
+      mPrimary = "#0091ff";
+      mOnPrimary = "#ffffff";
       mSecondary = colors.base0C;
       mOnSecondary = colors.base00;
       mTertiary = colors.base0E;
       mOnTertiary = colors.base00;
-      mError = colors.base08;
-      mOnError = colors.base00;
+      mError = "#ff4245";
+      mOnError = "#ffffff";
       mSurface = colors.base00;
       mOnSurface = colors.base05;
       mSurfaceVariant = colors.base01;
-      mOnSurfaceVariant = colors.base04;
+      # Lighter than base04, which falls below 3:1 on glass over a bright window.
+      mOnSurfaceVariant = "#c8c8cc";
       mOutline = colors.base03;
       mShadow = colors.base00;
       mHover = colors.base02;

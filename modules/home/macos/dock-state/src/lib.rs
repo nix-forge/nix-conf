@@ -89,7 +89,7 @@ pub fn fingerprint() -> Result<String> {
         }
     }
     Ok(format!(
-        "{}",
+        "{:x}",
         base16ct::HexDisplay(&Sha256::digest(ascii.as_bytes()))
     ))
 }

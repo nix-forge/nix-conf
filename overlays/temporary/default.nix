@@ -1,3 +1,5 @@
+# The registry of every deviation from upstream; `just overrides` lists it.
+# See ../README.md for the record format and how to add or retire one.
 {
   inputs,
   pkgs ? null,
@@ -6,91 +8,68 @@
 let
   myLib = import ../../lib { inherit lib; };
 
-  # Explicit registration keeps helper files from becoming active fixes.
+  # Explicit registration keeps helper files from becoming active records.
   files = {
-    darwin-app-metadata = ./darwin-app-metadata.nix;
-    zen-darwin-app-metadata = ./zen-darwin-app-metadata.nix;
-    helium-darwin-app-metadata = ./helium-darwin-app-metadata.nix;
     azure-cli-darwin-dependency-tests = ./azure-cli-darwin-dependency-tests.nix;
+    bitwarden-system-theme = ./bitwarden-system-theme.nix;
+    cargo-llvm-cov-build-target = ./cargo-llvm-cov-build-target.nix;
+    ccache-darwin-sdk-settings-tests = ./ccache-darwin-sdk-settings-tests.nix;
+    television-man-page = ./television-man-page.nix;
+    lldb-darwin-codesign = ./lldb-darwin-codesign.nix;
+    pdfplumber-type-stubs = ./pdfplumber-type-stubs.nix;
     home-manager-protected-apps = ./home-manager-protected-apps.nix;
-    home-manager-app-management-consent = ./home-manager-app-management-consent.nix;
+    home-manager-named-boot-launchers = ./home-manager-named-boot-launchers.nix;
+    home-manager-profile-font-cache = ./home-manager-profile-font-cache.nix;
     darwin-app-management-consent = ./darwin-app-management-consent.nix;
     darwin-application-signatures = ./darwin-application-signatures.nix;
-    nixf-flake-builtins = ./nixf-flake-builtins.nix;
+    nixd-navigation-errors = ./nixd-navigation-errors.nix;
+    nixd-release = ./nixd-release.nix;
+    rift-wm-update = ./rift-wm-update.nix;
     jellyfin-caption-defaults = ./jellyfin-caption-defaults.nix;
     prowlarr-torrentdownload = ./prowlarr-torrentdownload.nix;
-    linearmouse-apfs-streams = ./linearmouse-apfs-streams.nix;
-    rift-keyboard-repeat-intent = ./rift-keyboard-repeat-intent.nix;
     microsocks-credential-files = ./microsocks-credential-files.nix;
-    deploy-rs-confirmation-path = ./deploy-rs-confirmation-path.nix;
-    deploy-rs-darwin-tests = ./deploy-rs-darwin-tests.nix;
-    determinate-darwin-sandbox-profile = ./determinate-darwin-sandbox-profile.nix;
     determinate-darwin-tests = ./determinate-darwin-tests.nix;
     determinate-libgit2-trailing-slash = ./determinate-libgit2-trailing-slash.nix;
-    determinate-libgit2-module = ./determinate-libgit2-module.nix;
+    gnome-calendar-toolbar = ./gnome-calendar-toolbar.nix;
     gtksourceview-xvfb = ./gtksourceview-xvfb.nix;
     hypridle-condition-inhibitors = ./hypridle-condition-inhibitors.nix;
-    nix-seal-emulated-sigchld-tests = ./nix-seal-emulated-sigchld-tests.nix;
     nixos-anywhere-ssh-host-check = ./nixos-anywhere-ssh-host-check.nix;
     hyprlock-graphics-cleanup = ./hyprlock-graphics-cleanup.nix;
+    hyprglass = ./hyprglass.nix;
     hyprland-subsurface = ./hyprland-subsurface.nix;
-    hyprland-subsurface-rounding = ./hyprland-subsurface-rounding.nix;
+    nautilus-compact-sidebar = ./nautilus-compact-sidebar.nix;
+    noctalia-compact-controls = ./noctalia-compact-controls.nix;
+    raspberry-pi-cached-kernel = ./raspberry-pi-cached-kernel.nix;
+    raspberry-pi-initrd-terminfo = ./raspberry-pi-initrd-terminfo.nix;
     prismlauncher-darwin-tests = ./prismlauncher-darwin-tests.nix;
-    stylix-gtk-flatpak-polarity = ./stylix-gtk-flatpak-polarity.nix;
-    stylix-nvf = ./stylix-nvf.nix;
+    prismlauncher-darwin-jar-layout = ./prismlauncher-darwin-jar-layout.nix;
+    mpv-darwin-signing-layout = ./mpv-darwin-signing-layout.nix;
+    rea-node-24 = ./rea-node-24.nix;
+    resources-compact-sidebar = ./resources-compact-sidebar.nix;
+    semgrep-tomli = ./semgrep-tomli.nix;
     swift-clang-hardening = ./swift-clang-hardening.nix;
+    taplo-schemastore-catalog = ./taplo-schemastore-catalog.nix;
     t3code-darwin-vendor-gui = ./t3code-darwin-vendor-gui.nix;
-    t3code-darwin-workspace-shims = ./t3code-darwin-workspace-shims.nix;
-    zen-wrapper-copy = ./zen-wrapper-copy.nix;
+    t3code-linux-command-editing = ./t3code-linux-command-editing.nix;
+    vscode-debugpy-endpoint-storage = ./vscode-debugpy-endpoint-storage.nix;
+    vscode-java-shared-telemetry-setting = ./vscode-java-shared-telemetry-setting.nix;
+    vscode-jupyter-extension-size = ./vscode-jupyter-extension-size.nix;
+    vscode-kotlin-activation = ./vscode-kotlin-activation.nix;
   };
-  fixes = lib.mapAttrs (
-    name: file:
-    (import file {
+in
+myLib.overrides.mkRegistry {
+  inherit inputs;
+  packages = pkgs;
+  location = name: "overlays/temporary/${name}.nix";
+  records = lib.mapAttrs (
+    _: file:
+    import file {
       inherit
         inputs
         pkgs
         lib
         myLib
         ;
-    })
-    // {
-      inherit name;
     }
   ) files;
-  guard = import ./guard.nix { inherit lib; };
-  revision = fix: (lib.getAttrFromPath fix.inputPath inputs).rev or "<unversioned input>";
-  appliesTo = fix: fix.appliesTo or (_: true);
-  reviewPackage = fix: lib.getAttrFromPath (lib.splitString "." fix.packageName) pkgs;
-in
-{
-  # Callers apply a fix to its incoming package or module input.
-  apply =
-    name: value:
-    let
-      fix = fixes.${name};
-      reviewed = guard fix (revision fix) value;
-    in
-    if appliesTo fix value then builtins.seq reviewed (fix.apply reviewed) else value;
-
-  # Force revision review even for disabled features and other platforms.
-  # Explicitly version-gated fixes retire their own guard with the patch.
-  review = lib.mapAttrs (
-    _: fix:
-    let
-      applicable = !(fix ? appliesTo) || pkgs == null || appliesTo fix (reviewPackage fix);
-    in
-    builtins.seq
-      (if applicable then guard (fix // { affectedVersions = null; }) (revision fix) { } else null)
-      {
-        inherit (fix)
-          reason
-          upstream
-          removal
-          reviewedRevision
-          ;
-        affectedVersions = fix.affectedVersions or null;
-        inherit (fix) inputPath;
-        inherit applicable;
-      }
-  ) fixes;
 }

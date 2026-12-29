@@ -9,9 +9,9 @@ let
   inherit (import ../storage/.storage-roles.nix) dataMount;
   modelsDirectory = "${dataMount}/ollama-models";
   identityReady =
-    builtins.pathExists ../secrets/homelab-identity-realm.age
-    && builtins.pathExists ../secrets/homelab-identity-admin-env.age;
-  wardrowbeReady = builtins.pathExists ../secrets/homelab-wardrowbe-env.age;
+    config.nixSeal.secrets.homelab-identity-realm.exists
+    && config.nixSeal.secrets.homelab-identity-admin-env.exists;
+  wardrowbeReady = config.nixSeal.secrets.homelab-wardrowbe-env.exists;
   domain = config.homelab.operations.lanHttps.domain;
   wardrobeUrl = "https://wardrobe.${domain}";
   identityUrl = "https://identity.${domain}";
@@ -23,6 +23,10 @@ in
   services.keycloak = lib.mkIf identityReady {
     enable = true;
     settings.hostname = identityUrl;
+    jvm = {
+      idleCollectionIntervalSeconds = 300;
+      idleCollectionLoadThreshold = 4;
+    };
     bootstrapRealm = {
       enable = true;
       file = config.nixSeal.secrets.homelab-identity-realm.path;
@@ -63,6 +67,11 @@ in
     };
   };
 
+  # The public NixOS cache has no CUDA packages, and the cache default only
+  # notices package-wide CUDA support. Without this, each Ollama update compiles
+  # locally. This is an explicit host-wide trust choice.
+  nix.caches.cuda.enable = lib.mkIf (identityReady && wardrowbeReady) true;
+
   services.ollama = lib.mkIf (identityReady && wardrowbeReady) {
     enable = true;
     package = pkgs.ollama-cuda;
@@ -101,6 +110,14 @@ in
       CPUWeight = 50;
       IOWeight = 25;
       MemoryMax = "8G";
+      # The nixpkgs unit sets no restart policy, so a crash or a kill at the
+      # memory limit would leave the workers without a model server until
+      # something starts it again. Drop this once nixpkgs restarts it itself.
+      Restart = "on-failure";
+      RestartSec = "5s";
+      # A model that never fits would otherwise be reloaded every few seconds.
+      RestartSteps = 5;
+      RestartMaxDelaySec = "5min";
     };
     ollama = {
       requires = [ "ollama-models-ready.service" ];
@@ -138,6 +155,14 @@ in
     # The upstream model loader already retries failures with exponential
     # systemd backoff; its API and registry failures must not hold boot open.
   };
+
+  # The web front end and its API answer a person who is waiting, so the
+  # desktop profile places them in its interactive slice. The workers and the
+  # model server above stay in the background slice.
+  homelab.profiles.desktop.interactiveUnits = lib.mkIf (identityReady && wardrowbeReady) [
+    "wardrowbe-backend"
+    "wardrowbe-frontend"
+  ];
 
   # The daily file job captures the logical database export. SQLite WAL and
   # uploaded images go through the attended cold copy after services stop.

@@ -8,16 +8,16 @@
 }:
 let
   fixes = import ../../../../../overlays/temporary { inherit inputs pkgs; };
-  upstream = "https://raw.githubusercontent.com/Prowlarr/Indexers/ecede5c247d8e31fa156ff49a8921c78327c5b5d/definitions/v11";
+  upstream = "https://raw.githubusercontent.com/Prowlarr/Indexers/087e4e662a2bcf71e8d4e45c7bb35434b7f78a19/definitions/v11";
   definitions = {
     nyaasi = pkgs.fetchurl {
       url = "${upstream}/nyaasi.yml";
-      hash = "sha256-zqegbJOrvEbbsesNdNNN/sofJE8/f/4IodYzXWQAaHs=";
+      hash = "sha256-Z4PFAldGwezCBD7FcCr90C8TO1nWBmXadrOWFwQ/1Uk=";
     };
     torrentdownload = fixes.apply "prowlarr-torrentdownload" (
       pkgs.fetchurl {
         url = "${upstream}/torrentdownload.yml";
-        hash = "sha256-xINxyAzCK/7u9Yt8Y4ByfuigSaqu+e1Z2dorL0OksLc=";
+        hash = "sha256-LogujKUGZApPj16EBDLk8mXYBOCRtkYGS619m8awcHY=";
       }
     );
   };

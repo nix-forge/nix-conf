@@ -1,6 +1,6 @@
-{ ... }: {
+{ lib, ... }: {
   imports = [ ../../shared/local/git.nix ];
-  # Discover durable repositories on this host at each maintenance run.
-  # This host builds verified exports and has no local configuration clone.
-  programs.git.maintenance.enable = true;
+  # Each worktree can start its own resident Git watcher. Large durable
+  # checkouts can opt in with their repository-local Git configuration.
+  programs.git.settings.core.fsmonitor = lib.mkForce false;
 }

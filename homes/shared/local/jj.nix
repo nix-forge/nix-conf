@@ -1,27 +1,20 @@
-{
-  config,
-  lib,
-  pkgs,
-  ...
-}:
+{ config, lib, ... }:
 let
-  runtimeFiles = (config.nixSeal.secrets or { }) // (config.nixSeal.templates or { });
   templatedIdentity =
     builtins.hasAttr "git-user-name" config.nixSeal.secrets
     && builtins.hasAttr "git-user-email-github" config.nixSeal.secrets;
-  secretId = "git-allowedsigners";
-  hasAllowedSigners = builtins.hasAttr secretId runtimeFiles;
+  gitSsh = config.programs.git.settings.gpg.ssh;
 in
 {
   programs.jujutsu.settings = {
     signing = {
       behavior = "drop";
       backend = "ssh";
-      key = "${config.home.homeDirectory}/.ssh/id_ed25519.pub";
+      inherit (config.programs.git.signing) key;
       backends.ssh = {
-        program = lib.getExe' pkgs.openssh "ssh-keygen";
-      }
-      // lib.optionalAttrs hasAllowedSigners { allowed-signers = runtimeFiles.${secretId}.path; };
+        inherit (gitSsh) program;
+        allowed-signers = gitSsh.allowedSignersFile;
+      };
     };
 
     # Batch interactive SSH signatures when a change is pushed instead of
@@ -33,19 +26,17 @@ in
     jujutsu-identity = {
       content = ''
         [user]
-        name = "{{nix-seal:name}}"
-        email = "{{nix-seal:email}}"
+        name = "${config.nixSeal.placeholder.git-user-name}"
+        email = "${config.nixSeal.placeholder.git-user-email-github}"
       '';
-      placeholders = {
-        name.secret = "git-user-name";
-        email.secret = "git-user-email-github";
-      };
     };
   };
 
-  programs.jujutsu.runtimeIdentity = {
-    enable = true;
-    sourceFile = if templatedIdentity then config.nixSeal.templates.jujutsu-identity.path else null;
-    activationAfter = [ "nixSeal" ];
+  # Link to the template instead of reading it here: at boot, activation runs
+  # before nix-seal can deliver anything to the user's session.
+  xdg.configFile = lib.optionalAttrs templatedIdentity {
+    "jj/conf.d/90-local-identity.toml".source =
+      config.lib.file.mkOutOfStoreSymlink config.nixSeal.templates.jujutsu-identity.path;
   };
+  programs.jujutsu.runtimeIdentity.enable = !templatedIdentity;
 }

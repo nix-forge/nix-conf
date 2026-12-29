@@ -9,7 +9,6 @@ let
   checkedShellText = myLib.writers.checkedShellText { inherit pkgs; };
   writeShellApplication = myLib.writers.writeShellApplication { inherit pkgs; };
   writeShellScript = myLib.writers.writeShellScript { inherit pkgs; };
-  network = builtins.fromJSON (builtins.readFile ../../../../../shared/local/network.json);
   mediaMounts = config.homelab.storage.requiredMounts;
   musicFolder = config.homelab.desktopMusic.libraryDir;
   musicDiscoveryRoot = "${config.homelab.storage.rootDir}/.services/music-discovery";
@@ -36,7 +35,7 @@ let
     );
   navidromePort = 4533;
   listenerPort = 4534;
-  listenerIPv4 = network.desktopTrustedAddress;
+  listenerIPv4 = config.site.network.desktopTrustedAddress;
   audioMusePort = 8000;
   lyricModels = "${config.services.audiomuse-ai.package.models}/model";
   audioMuseEnvironment = config.nixSeal.secrets.music-discovery-audiomuse-settings.path;
@@ -141,7 +140,7 @@ let
           "lyrics.ovh"
         ];
   };
-  musicTools = (import ../../../../../../flake/runtime-packages.nix { inherit pkgs; }).musicApiTools;
+  musicTools = pkgs.workstation-runtime.musicApiTools;
   bootstrapPolicy = (pkgs.formats.json { }).generate "music-discovery-bootstrap.json" {
     port = navidromePort;
     inherit audioMusePort navidromeConfig;
@@ -168,28 +167,27 @@ in
       owner = "root";
       group = "root";
       mode = "0400";
-      phase = "services";
       restartUnits = [ "music-discovery-bootstrap.service" ];
     };
     music-discovery-listenbrainz-identity = {
       owner = "root";
       group = "root";
       mode = "0400";
-      phase = "services";
-      restartUnits = [ "music-discovery-bootstrap.service" ];
+      restartUnits = [
+        "aurral-listenbrainz-identity.service"
+        "music-discovery-bootstrap.service"
+      ];
     };
     feishin-listener-password = {
       owner = "root";
       group = "root";
       mode = "0400";
-      phase = "services";
       restartUnits = [ "music-discovery-bootstrap.service" ];
     };
     music-discovery-audiomuse-settings = {
       owner = "root";
       group = "root";
       mode = "0400";
-      phase = "services";
       restartUnits = [
         "audiomuse-ai.service"
         "music-discovery-bootstrap-credential.service"
@@ -199,11 +197,12 @@ in
       owner = "root";
       group = "root";
       mode = "0400";
-      phase = "services";
       restartUnits = [ "music-discovery-bootstrap.service" ];
     };
   };
 
+  # The homelab catalog only tiers applications enabled through homelab.apps.
+  homelab.profiles.desktop.interactiveUnits = [ "navidrome" ];
   services.navidrome = {
     enable = true;
     withPlugins = plugins: [
@@ -303,11 +302,11 @@ in
   systemd.services.navidrome = {
     requires = [
       "music-discovery-directories.service"
-      "nix-seal-activate.service"
+      "nix-seal.service"
     ];
     after = [
       "music-discovery-directories.service"
-      "nix-seal-activate.service"
+      "nix-seal.service"
     ];
     unitConfig = {
       ConditionPathIsMountPoint = mediaMounts;
@@ -347,8 +346,8 @@ in
 
   systemd.services.music-discovery-bootstrap-credential = {
     description = "Project the AudioMuse API token for Navidrome bootstrap";
-    requires = [ "nix-seal-activate.service" ];
-    after = [ "nix-seal-activate.service" ];
+    requires = [ "nix-seal.service" ];
+    after = [ "nix-seal.service" ];
     before = [ "music-discovery-bootstrap.service" ];
     serviceConfig = {
       Type = "oneshot";
@@ -393,12 +392,12 @@ in
     requires = [
       "music-discovery-bootstrap-credential.service"
       "navidrome.service"
-      "nix-seal-activate.service"
+      "nix-seal.service"
     ];
     after = [
       "music-discovery-bootstrap-credential.service"
       "navidrome.service"
-      "nix-seal-activate.service"
+      "nix-seal.service"
     ];
     partOf = [ "music-discovery-bootstrap-credential.service" ];
     unitConfig.ConditionPathIsMountPoint = mediaMounts;
@@ -427,11 +426,11 @@ in
   systemd.services.audiomuse-ai = {
     requires = [
       "music-discovery-bootstrap.service"
-      "nix-seal-activate.service"
+      "nix-seal.service"
     ];
     after = [
       "music-discovery-bootstrap.service"
-      "nix-seal-activate.service"
+      "nix-seal.service"
     ];
     unitConfig.ConditionPathIsMountPoint = mediaMounts;
   };
@@ -537,6 +536,6 @@ in
   # Keep the dedicated HTTPS listener on the household IPv4 LAN. AudioMuse
   # and Navidrome keep their cleartext listeners on loopback.
   networking.firewall.extraInputRules = lib.mkAfter ''
-    iifname { "en*", "eth*", "wl*" } ip saddr ${network.trustedLanCIDR} tcp dport ${toString listenerPort} accept comment "allow Navidrome HTTPS from household IPv4 LAN"
+    iifname { "en*", "eth*", "wl*" } ip saddr ${config.site.network.trustedLanCIDR} tcp dport ${toString listenerPort} accept comment "allow Navidrome HTTPS from household IPv4 LAN"
   '';
 }

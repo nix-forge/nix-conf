@@ -1,12 +1,20 @@
-# First-start policy; CoolerControl owns subsequent edits and calibration.
-# Confirmed wiring: PUMP_FAN1 = shared Liquid Freezer II PWM (no tach),
-# SYS_FAN1 = ARCTIC top exhaust; SYS_FAN2 = front Noctuas.
-# Keep the shared AIO circuit running; never perform fan-stop calibration.
+# Fan policy. fans.nix installs this file again whenever it changes; edits made
+# in CoolerControl last until then. Channel names are in fan-names.toml.
+#
+# Wiring:
+#   fan1 CPU_FAN1  = two Noctua NF-A14x25 G2 radiator fans on a splitter. The
+#                    tach reports one of them: 300 rpm at 20 %, 1500 at 100 %.
+#   fan2 PUMP_FAN1 = Liquid Freezer II cable, now only its pump and VRM fan.
+#                    It has no tach, so a stopped pump shows only as CPU heat.
+#   fan3 SYS_FAN1  = ARCTIC top exhaust
+#   fan4 SYS_FAN2  = front Noctua intakes
+# Never run fan-stop calibration on fan1 or fan2.
 [devices]
 [legacy690]
 
 [device-settings.7bfee7e15e0af819a1c74ac2f088d69197bdae5f361d2af4da2960c931be3cc7]
-fan2 = { profile_uid = "quiet-aio-cpu" }
+fan1 = { profile_uid = "quiet-radiator" }
+fan2 = { profile_uid = "quiet-aio-pump" }
 fan3 = { profile_uid = "quiet-case-mix" }
 fan4 = { profile_uid = "quiet-case-mix" }
 
@@ -17,11 +25,21 @@ p_type = "Default"
 function_uid = "0"
 
 [[profiles]]
-uid = "quiet-aio-cpu"
-name = "Liquid Freezer II - CPU only"
+uid = "quiet-aio-pump"
+name = "Liquid Freezer II pump - CPU"
 p_type = "Graph"
 function_uid = "quiet-response"
 speed_profile = [[30, 60], [60, 60], [70, 70], [80, 85], [90, 100]]
+temp_source = { device_uid = "fb7c8060ec8a8a6f71c84972bdb15935dc68d6853e42ab92686f8bb2ce731fae", temp_name = "temp1" }
+
+# The cooler has no coolant sensor. Short CPU bursts reach 70 C before the
+# coolant warms, so stay quiet through them and ramp on sustained load.
+[[profiles]]
+uid = "quiet-radiator"
+name = "Radiator fans - CPU"
+p_type = "Graph"
+function_uid = "quiet-response"
+speed_profile = [[30, 35], [65, 35], [75, 55], [85, 80], [90, 100]]
 temp_source = { device_uid = "fb7c8060ec8a8a6f71c84972bdb15935dc68d6853e42ab92686f8bb2ce731fae", temp_name = "temp1" }
 
 [[profiles]]

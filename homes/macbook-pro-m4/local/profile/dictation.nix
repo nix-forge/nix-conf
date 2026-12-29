@@ -1,1 +1,6 @@
-{ programs.voiceDictation.enable = true; }
+{
+  programs.voiceDictation = {
+    enable = true;
+    overlayPosition = "top";
+  };
+}

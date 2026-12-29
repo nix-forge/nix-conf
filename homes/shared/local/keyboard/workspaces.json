@@ -1,0 +1,32 @@
+{
+  "numberedCount": 9,
+  "named": ["B", "C", "D", "M", "N", "P", "T", "E", "A", "S", "Z"],
+  "layouts": {
+    "A": "master",
+    "E": "master",
+    "M": "scrolling",
+    "P": "scrolling"
+  },
+  "appRoutes": {
+    "A": {
+      "darwin": ["com.t3tools.t3code"],
+      "linux": ["com.t3tools.T3Code", "t3code", "chatgpt", "com.openai.codex"]
+    },
+    "E": {
+      "darwin": ["com.microsoft.VSCode"],
+      "linux": ["code"]
+    },
+    "M": {
+      "darwin": [
+        "com.spotify.client",
+        "org.jeffvli.feishin",
+        "org.moonfin.app"
+      ],
+      "linux": ["spotify", "feishin", "org.moonfin.linux"]
+    },
+    "S": {
+      "darwin": ["dev.vencord.vesktop"],
+      "linux": ["signal", "signal-desktop", "vesktop"]
+    }
+  }
+}

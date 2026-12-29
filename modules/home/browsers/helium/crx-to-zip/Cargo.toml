@@ -8,9 +8,3 @@ license.workspace = true
 
 [lints]
 workspace = true
-
-[dependencies]
-fs2.workspace = true
-tempfile.workspace = true
-tokio = { workspace = true, features = ["signal"] }
-nix-conf-process = { path = "../../../../../lib/runtime-process" }

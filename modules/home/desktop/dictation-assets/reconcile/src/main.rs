@@ -36,8 +36,42 @@ fn configure(data_dir: &Path, preferences: &Path, model: &Path, model_name: &Pat
         .or_insert_with(|| Value::Object(Map::new()));
     let settings = object(settings, "Handy settings")?;
     for (key, value) in preferences {
-        if key != "bindings" {
-            settings.insert(key.clone(), value.clone());
+        match key.as_str() {
+            "bindings" => {}
+            "post_process_models" => {
+                let models = value
+                    .as_object()
+                    .ok_or("cleanup models must be an object")?;
+                let current = settings
+                    .entry(key.clone())
+                    .or_insert_with(|| Value::Object(Map::new()));
+                object(current, key)?.extend(models.clone());
+            }
+            "post_process_providers" | "post_process_prompts" => {
+                let entries = value.as_array().ok_or("cleanup entries must be an array")?;
+                let current = settings
+                    .entry(key.clone())
+                    .or_insert_with(|| Value::Array(Vec::new()))
+                    .as_array_mut()
+                    .ok_or("existing cleanup entries must be an array")?;
+                for entry in entries {
+                    let id = entry
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .ok_or("missing cleanup entry ID")?;
+                    if let Some(existing) = current
+                        .iter_mut()
+                        .find(|item| item.get("id").and_then(Value::as_str) == Some(id))
+                    {
+                        *existing = entry.clone();
+                    } else {
+                        current.push(entry.clone());
+                    }
+                }
+            }
+            _ => {
+                settings.insert(key.clone(), value.clone());
+            }
         }
     }
     if let Some(bindings) = preferences.get("bindings") {

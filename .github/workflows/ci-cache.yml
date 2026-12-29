@@ -9,8 +9,16 @@ on:
       - flake/lint-checks.nix
       - Cargo.toml
       - Cargo.lock
-      - flake/runtime-packages.nix
+      - flake/build-platform.nix
+      - flake/partitions.nix
+      - flake/platform-args.nix
+      - flake/runtime.nix
       - flake/rust-workspace.nix
+      - lib/overrides/**
+      - lib/templates/**
+      - lib/writers/**
+      - overlays/permanent/runtime.nix
+      - overlays/temporary/**
   workflow_dispatch:
 permissions: {}
 concurrency:
@@ -33,6 +41,8 @@ jobs:
             shell: ciRust
           - scope: ci-lint
             shell: ci
+          - scope: crx-fuzz
+            shell: rustFuzz
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

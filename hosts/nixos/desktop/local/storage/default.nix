@@ -15,8 +15,10 @@ let
     gamesMount
     runtimeDirectory
     vmImagesMount
+    vmMediaDirectory
     workMount
     ;
+  owner = config.users.users.${config.system.primaryUser};
   homeUsers = lib.filterAttrs (
     name: user: (user.isNormalUser or false) && user.home == "/home/${name}"
   ) config.users.users;
@@ -35,8 +37,7 @@ let
       ]
     ) homeUsers
   );
-  runtime =
-    (import ../../../../../flake/runtime-packages.nix { inherit pkgs; }).desktopStorageRuntime;
+  runtime = pkgs.workstation-runtime.desktopStorageRuntime;
   enrollmentPolicy = (pkgs.formats.json { }).generate "desktop-storage-enrollment.json" {
     secureBootCheck = lib.getExe' runtime "desktop-storage-check-secure-boot";
     inherit (cfg) dataKeyFile;
@@ -188,6 +189,22 @@ in
         systemd.services.desktop-snapshot-home-timeline = {
           requires = [ "desktop-home-subvolumes.service" ];
           after = [ "desktop-home-subvolumes.service" ];
+          serviceConfig.ExecCondition = lib.mkIf cfg.capacity.enable [
+            (toString (
+              pkgs.writeShellScript "desktop-home-snapshot-headroom" ''
+                set -euo pipefail
+                available=$(${pkgs.coreutils}/bin/df -B1 --output=avail /home | ${pkgs.coreutils}/bin/tail -n 1)
+                if ! [[ "$available" =~ ^[[:space:]]*[0-9]+$ ]]; then
+                  echo "Automatic home snapshot skipped. Free space could not be measured." >&2
+                  exit 1
+                fi
+                if [ "$available" -lt ${toString (cfg.capacity.homeSnapshotMinFreeGiB * 1024 * 1024 * 1024)} ]; then
+                  echo "Automatic home snapshot skipped. Available bytes: $available"
+                  exit 1
+                fi
+              ''
+            ))
+          ];
         };
         systemd.services.desktop-snapshot-home-cleanup = {
           requires = [ "desktop-home-subvolumes.service" ];
@@ -209,6 +226,19 @@ in
                 "-q"
                 path
               ]) mounts
+              ++ lib.optionals config.virtualisation.libvirtWorkstation.enable [
+                [
+                  (lib.getExe' pkgs.coreutils "install")
+                  "-d"
+                  "-m"
+                  "2770"
+                  "-o"
+                  "root"
+                  "-g"
+                  "libvirt-media"
+                  vmMediaDirectory
+                ]
+              ]
               ++ [
                 [
                   (lib.getExe' pkgs.coreutils "chmod")
@@ -245,8 +275,20 @@ in
                   "-g"
                   "users"
                   "${gamesMount}/steamapps"
-                  "${workMount}/projects"
                   "${dataMount}/media"
+                ]
+                # Programs refuse to keep private files below a directory that
+                # others can write to, so only the primary user can write here.
+                [
+                  (lib.getExe' pkgs.coreutils "install")
+                  "-d"
+                  "-m"
+                  "0755"
+                  "-o"
+                  owner.name
+                  "-g"
+                  owner.group
+                  "${workMount}/projects"
                 ]
               ]
             );

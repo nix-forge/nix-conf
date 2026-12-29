@@ -10,7 +10,6 @@ in
     lib.mkIf (config.hardware.storage.encryptedRoot.enable && config.hardware.storage.homelabHdd.enable)
       {
         nixSeal.secrets.homelab-restic-password = {
-          phase = "services";
           mode = "0400";
         };
         hardware.storage.encryptedRoot.backup = {
@@ -20,8 +19,9 @@ in
             requiredMounts = [ roles.homelabMount ];
             medium = "hdd";
             failureDomain = "homelab-usb-hdd";
-            schedule = "Sat *-*-* 03:00:00";
-            maxAgeHours = 216;
+            # Leave room before the cold application and database jobs.
+            schedule = "*-*-* 01:00:00";
+            maxAgeHours = 48;
             verificationSchedule = "*-*-01 04:00:00";
             maxVerificationAgeDays = 35;
           };

@@ -1,0 +1,28 @@
+/* Loaded only by applications that have a sidebar. The window paints nothing,
+ * the pane paints the compositor's key once, the content stays opaque. */
+window.background:not(.dialog) {
+  background-color: transparent;
+}
+
+window.background overlay-split-view > widget {
+  background-color: @window_bg_color;
+}
+
+window.background overlay-split-view > .sidebar-pane {
+  background-color: @glass_key;
+  box-shadow: none;
+}
+
+/* Pages without a split view, such as Papers' start page. */
+window.background toolbarview {
+  background-color: @window_bg_color;
+}
+
+window.background .sidebar-pane toolbarview,
+window.background dialog toolbarview {
+  background-color: transparent;
+}
+
+window.background overlay-split-view > .overlay-pane {
+  background-color: @sidebar_bg_color;
+}

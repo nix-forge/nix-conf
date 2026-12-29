@@ -1,6 +1,7 @@
 { config, lib, ... }:
 let
   cfg = config.programs.atuin;
+  mkDefaults = import ../.mk-defaults.nix lib;
 in
 {
   assertions = [
@@ -13,10 +14,10 @@ in
   ];
 
   programs.atuin = {
-    enable = true;
-    daemon.enable = true;
+    enable = lib.mkDefault true;
+    daemon.enable = lib.mkDefault true;
 
-    settings = {
+    settings = mkDefaults {
       auto_sync = true;
       sync_frequency = "5m";
       update_check = false;

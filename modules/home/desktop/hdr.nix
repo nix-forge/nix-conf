@@ -47,12 +47,23 @@ in
       type = lib.types.enum [
         "auto"
         "srgb"
+        "dp3"
         "wide"
         "hdr"
         "hdredid"
       ];
       default = "auto";
       description = "Normal desktop color-management preset. Auto selects sRGB at 8 bpc and wide gamut at 10 bpc; the HDR presets force a PQ desktop.";
+    };
+
+    sdrEotf = lib.mkOption {
+      type = lib.types.enum [
+        "default"
+        "gamma22"
+        "srgb"
+      ];
+      default = "default";
+      description = "SDR transfer function matching the monitor's picture mode.";
     };
 
     sdrBrightness = lib.mkOption {
@@ -101,6 +112,10 @@ in
         message = "desktop.hdr requires the Hyprland module.";
       }
       {
+        assertion = config.wayland.windowManager.hyprland.configType == "lua";
+        message = "desktop.hdr writes Hyprland Lua settings; set configType to lua.";
+      }
+      {
         assertion = cfg.output != null && cfg.output != "";
         message = "desktop.hdr requires the physical connector name reported by hyprctl monitors.";
       }
@@ -116,10 +131,8 @@ in
       "target-colorspace-hint-mode" = "source";
     };
 
-    # Keep the ordinary desktop in Hyprland's recommended 10-bit automatic
-    # color mode. Fullscreen clients that declare HDR content temporarily
-    # switch the output to PQ, while VRR stays off for ordinary desktop work
-    # where OLED brightness fluctuations are most distracting.
+    # Match the configured SDR picture mode at 10-bit depth. Fullscreen
+    # clients that declare HDR content can temporarily switch the output to PQ.
     # The display-scaling module emits the geometry rule first. Hyprland's Lua
     # API replaces an earlier rule with the same output selector, so keep this
     # complete color-aware rule last.
@@ -131,6 +144,7 @@ in
         inherit (cfg) scale;
         bitdepth = 10;
         cm = cfg.colorManagement;
+        sdr_eotf = cfg.sdrEotf;
         inherit (cfg) vrr;
         sdrbrightness = cfg.sdrBrightness;
         sdrsaturation = cfg.sdrSaturation;

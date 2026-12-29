@@ -4,6 +4,9 @@
   pkgs,
   ...
 }:
+let
+  mkDefaults = import ../.mk-defaults.nix lib;
+in
 {
   home.sessionVariables = {
     # Nix manages both the CLI and its packaged extensions. Suppress checks
@@ -13,20 +16,22 @@
   };
 
   programs.gh = {
-    enable = true;
+    enable = lib.mkDefault true;
 
     extensions = [ pkgs.gh-poi ];
-    settings = {
+    settings = mkDefaults {
       aliases = {
         co = "pr checkout";
         pv = "pr view";
       };
       color_labels = "enabled";
-      editor = lib.mkIf (config.home.sessionVariables ? EDITOR) config.home.sessionVariables.EDITOR;
+      editor = lib.mkIf (config.home.sessionVariables ? EDITOR) (
+        lib.mkDefault config.home.sessionVariables.EDITOR
+      );
       git_protocol = "ssh";
       prompt = "enabled";
     };
   };
 
-  programs.gh-dash.enable = true;
+  programs.gh-dash.enable = lib.mkDefault true;
 }

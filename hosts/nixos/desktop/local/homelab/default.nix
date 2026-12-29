@@ -6,7 +6,7 @@
 }:
 let
   inherit (import ../storage/.storage-roles.nix) homelabMount;
-  qbitBootstrapReady = lib.all (name: builtins.pathExists (../secrets + "/homelab-${name}.age")) [
+  qbitBootstrapReady = lib.all (name: config.nixSeal.secrets."homelab-${name}".exists) [
     "vpn-private-key"
     "qbittorrent-username"
     "qbittorrent-password-hash"
@@ -27,7 +27,9 @@ in
   # private key is delivered only at service activation time. Declaring it now
   # makes nix-seal expose the create-only bootstrap workflow without placing a
   # credential in this expression or the Nix store.
-  nixSeal.secrets.homelab-vpn-private-key.phase = "services";
+  nixSeal.secrets.homelab-vpn-private-key.restartUnits = [
+    "wireguard-${config.homelab.vpn.interface.name}.service"
+  ];
 
   homelab = {
     # Apply the desktop scheduling policy now. Start qBittorrent once its login

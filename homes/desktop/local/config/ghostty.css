@@ -1,0 +1,178 @@
+/* Ghostty's window (gtk-custom-css). The terminal paints the compositor's key
+ * itself, so the bars above it paint the same key and the glass is one sheet. */
+.window toolbarview > .top-bar {
+  background-color: @glass_key;
+  box-shadow: none;
+}
+
+.window toolbarview > .top-bar headerbar,
+.window toolbarview > .top-bar tabbar .box {
+  background: none;
+  box-shadow: none;
+}
+
+.window dialog toolbarview > .top-bar {
+  background: none;
+}
+
+.window headerbar box.end > box {
+  border-spacing: 6px;
+}
+
+.window headerbar windowtitle .title {
+  font-size: 10.5pt;
+  font-weight: 600;
+}
+
+/* Tabs: capsules of one width; the open one is filled. */
+.window tabbar .box {
+  min-height: 0;
+  padding: 0 8px 6px;
+}
+
+.window tabbar tabbox {
+  padding: 2px;
+  background-color: alpha(white, 0.07);
+  border-radius: 999px;
+}
+
+/* The first of the two lists holds pinned tabs, which Ghostty does not have. */
+.window tabbar scrolledwindow:nth-child(2) tabbox {
+  padding: 0;
+  background: none;
+}
+
+.window tabbar tab {
+  min-height: 24px;
+  margin: 0;
+  padding: 0 8px;
+  background-color: transparent;
+  border-radius: 999px;
+  color: alpha(@window_fg_color, 0.72);
+}
+
+.window tabbar tab:hover {
+  background-color: alpha(white, 0.07);
+}
+
+.window tabbar tab:selected {
+  background-color: alpha(white, 0.17);
+  color: @window_fg_color;
+}
+
+.window tabbar tab .title {
+  font-size: 9.5pt;
+  font-weight: 500;
+}
+
+.window tabbar tab button {
+  min-width: 18px;
+  min-height: 18px;
+  padding: 0;
+  border-radius: 999px;
+}
+
+.window tabbar tabbox > separator {
+  background-color: alpha(white, 0.14);
+}
+
+/* Plates over the text are opaque: letters behind letters cannot be read. */
+.search-overlay,
+.key-state-overlay,
+label.resize-overlay,
+label.url-overlay {
+  background-color: #2a2a2c;
+  color: @window_fg_color;
+  outline: 1px solid alpha(white, 0.14);
+  outline-offset: -1px;
+}
+
+.search-overlay {
+  margin: 10px 14px;
+  padding: 4px 5px;
+  border-radius: 999px;
+  border-spacing: 4px;
+}
+
+.search-overlay entry {
+  min-height: 26px;
+  background: none;
+  border-radius: 999px;
+  outline: none;
+  box-shadow: none;
+}
+
+.search-overlay .dim-label {
+  font-size: 9pt;
+  opacity: 0.7;
+}
+
+.search-overlay button {
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0;
+  background: none;
+  border-radius: 999px;
+  -gtk-icon-size: 14px;
+}
+
+.search-overlay button:hover {
+  background-color: alpha(white, 0.12);
+}
+
+.search-overlay button:active {
+  background-color: alpha(white, 0.2);
+}
+
+.search-overlay button:focus-visible {
+  outline: 2px solid alpha(@accent_color, 0.7);
+  outline-offset: -2px;
+}
+
+.key-state-overlay,
+label.resize-overlay {
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-weight: 500;
+  font-feature-settings: "tnum";
+}
+
+label.url-overlay {
+  padding: 5px 10px;
+  font-size: 9.5pt;
+}
+
+/* Command palette: a list to pick from, as in Spotlight. */
+listview.command-palette-view {
+  padding: 0 8px 8px;
+  background: none;
+}
+
+listview.command-palette-view > row {
+  min-height: 0;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 8px;
+}
+
+listview.command-palette-view > row:selected {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+
+listview.command-palette-view > row:selected .subtitle {
+  opacity: 0.8;
+}
+
+listview.command-palette-view > row .subtitle {
+  font-size: 8.5pt;
+}
+
+/* Between splits: one quiet line. */
+.window .split paned > separator {
+  background-color: alpha(white, 0.16);
+}
+
+.surface .bell-overlay {
+  border-width: 2px;
+}

@@ -4,10 +4,10 @@
 
     # `pkexec` is a setuid root command launcher.  Desktop applications can
     # use Polkit's D-Bus authorization path without exposing this additional
-    # general-purpose elevation interface.  Do not let a desktop environment
-    # silently re-enable it; import a separate, reviewed profile if a host
-    # genuinely needs this interface.
-    enablePkexecWrapper = lib.mkForce false;
+    # general-purpose elevation interface.  Priority 90 also outranks the plain
+    # `true` some nixpkgs modules assign; a host that genuinely needs the
+    # interface opts back in with lib.mkForce.
+    enablePkexecWrapper = lib.mkOverride 90 false;
 
     # Keep administrator authentication aligned with NixOS administration:
     # wheel users can authorize admin actions, while ordinary users cannot

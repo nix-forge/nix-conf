@@ -7,6 +7,7 @@
   ...
 }:
 let
+  inherit (pkgs.workstation-runtime) codexDesktopSupervisor codexPressureMonitor;
   retirePreview = pkgs.writeText "retire-swap-preview.sh" (
     myLib.writers.checkedShellText { inherit pkgs; } {
       name = "retire-swap-preview";
@@ -47,9 +48,7 @@ let
     MemorySwapMax = 22 * 1024 * 1024 * 1024;
   };
   original = pkgs.chatgpt;
-  supervisor =
-    lib.getExe
-      (import ../../../../flake/runtime-packages.nix { inherit pkgs; }).codexDesktopSupervisor;
+  supervisor = lib.getExe codexDesktopSupervisor;
   forwardEnvironment = ''
     # shellcheck shell=bash
     # Copy values inside systemd-run; only variable names appear in its argv.
@@ -112,24 +111,15 @@ let
   task = writeShellApplication {
     name = "codex-task";
     runtimeInputs = [ pkgs.systemd ];
-    text =
-      myLib.templates.renderText
-        {
-          name = "codex-task.sh";
-          text = ''
-            # shellcheck shell=bash
-            exec @runtime@ "$@"
-          '';
-        }
-        {
-          runtime =
-            lib.getExe' (import ../../../../flake/runtime-packages.nix { inherit pkgs; }).codexDesktopSupervisor
-              "codex-task";
-        };
+    text = myLib.templates.renderText {
+      name = "codex-task.sh";
+      text = ''
+        # shellcheck shell=bash
+        exec @runtime@ "$@"
+      '';
+    } { runtime = lib.getExe' codexDesktopSupervisor "codex-task"; };
   };
-  monitor =
-    lib.getExe
-      (import ../../../../flake/runtime-packages.nix { inherit pkgs; }).codexPressureMonitor;
+  monitor = lib.getExe codexPressureMonitor;
   uid = toString osConfig.users.users.${config.home.username}.uid;
   userManagerCgroup = "/sys/fs/cgroup/user.slice/user-${uid}.slice/user@${uid}.service";
   monitorConfig = (pkgs.formats.json { }).generate "codex-pressure.json" {
@@ -143,7 +133,6 @@ let
     rawSeconds = 24 * 60 * 60;
     summarySeconds = 14 * 24 * 60 * 60;
     observedGroups = {
-      zen = "${userManagerCgroup}/app.slice/app-zen.slice";
       t3-agents = "${userManagerCgroup}/app.slice/app-t3code.slice";
       t3-server = "${userManagerCgroup}/app.slice/t3code.service";
       virtual-machines = "/sys/fs/cgroup/machine.slice";

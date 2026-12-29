@@ -5,8 +5,7 @@
   ...
 }:
 let
-  disableBluetoothPairing =
-    (import ../../../flake/runtime-packages.nix { inherit pkgs; }).bluetoothPairing;
+  disableBluetoothPairing = (import ../.runtime-packages.nix pkgs).bluetoothPairing;
 
 in
 {
@@ -14,44 +13,44 @@ in
     enable = lib.mkDefault true;
     powerOnBoot = lib.mkDefault true;
 
-    # SAP exposes a legacy SIM-access service that this desktop does not use.
+    # SAP exposes a legacy SIM-access service that desktops rarely need.
     # Keep all ordinary input, audio, OBEX, and PAN capabilities available.
     disabledPlugins = [ "sap" ];
 
     settings.General = {
       # Keep BR/EDR for established audio/input devices and LE for modern
       # peripherals. BlueZ uses the adapter's actual supported transports.
-      ControllerMode = "dual";
-      MultiProfile = "multiple";
+      ControllerMode = lib.mkDefault "dual";
+      MultiProfile = lib.mkDefault "multiple";
 
       # Use resolvable private addresses for LE without rejecting peers that
       # retain their identity address. This is the privacy/interoperability
       # balance recommended for a general-purpose dual-mode desktop.
-      Privacy = "device";
+      Privacy = lib.mkDefault "device";
 
       # Do not leave the radio open to unsolicited pairing. Blueman and
       # bluetoothctl can deliberately enable pairing when adding a device.
-      AlwaysPairable = false;
-      PairableTimeout = 60;
+      AlwaysPairable = lib.mkDefault false;
+      PairableTimeout = lib.mkDefault 60;
 
       # Require explicit local consent before a peer replaces an existing
       # Just Works bond. Keep Secure Connections available where supported;
       # do not force `only`, which would need an inventory of every legacy
       # peripheral before it could be a safe shared policy.
-      JustWorksRepairing = "confirm";
-      SecureConnections = "on";
+      JustWorksRepairing = lib.mkDefault "confirm";
+      SecureConnections = lib.mkDefault "on";
 
       # Experimental BlueZ interfaces and kernel feature flags are unsuitable
       # as a shared desktop default.
-      Experimental = false;
-      Testing = false;
+      Experimental = lib.mkDefault false;
+      Testing = lib.mkDefault false;
     };
 
     input.General = {
       # Classic HID devices must already be bonded. Leave LE's automatic
       # security upgrade enabled for compatibility with modern peripherals.
-      ClassicBondedOnly = true;
-      LEAutoSecurity = true;
+      ClassicBondedOnly = lib.mkDefault true;
+      LEAutoSecurity = lib.mkDefault true;
     };
   };
 

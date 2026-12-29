@@ -6,14 +6,15 @@
 }:
 let
   systemZoom = osConfig != null && (osConfig.programs.zoom-us.enable or false);
+  supported = lib.meta.availableOn pkgs.stdenv.hostPlatform pkgs.zoom-us;
 in
 {
   imports = [ ./macos/application-capabilities.nix ];
   # NixOS's Zoom module includes the active desktop's portal backends in the
   # FHS environment. Do not shadow that package with the bare Home package.
-  home.packages = lib.optional (!systemZoom) pkgs.zoom-us;
+  home.packages = lib.optional (supported && !systemZoom) pkgs.zoom-us;
 
-  xdg.mimeApps = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
+  xdg.mimeApps = lib.mkIf (pkgs.stdenv.hostPlatform.isLinux && (supported || systemZoom)) {
     enable = true;
     defaultApplications = {
       "x-scheme-handler/zoommtg" = [ "Zoom.desktop" ];

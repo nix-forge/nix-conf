@@ -92,10 +92,10 @@ pub async fn main(a: &Args, fresh: bool) -> Result<()> {
         if names.is_empty() {
             continue;
         }
-        let base = format!("/run/nix-seal/system/services/current/ianhollow/hosts/nixos/{target}");
+        let base = "/run/nix-seal/system/secrets";
         let remote = format!(
             "bash -s -- {} {}",
-            quote(&base),
+            quote(base),
             names.iter().map(|s| quote(s)).collect::<Vec<_>>().join(" ")
         );
         let hop = format!(

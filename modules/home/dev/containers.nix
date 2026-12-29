@@ -128,66 +128,68 @@ in
     '';
   };
 
-  config = {
-    assertions = [
-      {
-        assertion = !rootless || (isLinux && config.home.uid != null);
-        message = "programs.docker-cli.rootless.enable requires Linux and home.uid.";
-      }
-      {
-        assertion = !rootless || osConfig == null || systemRootless;
-        message = "programs.docker-cli.rootless.enable requires virtualisation.docker.rootless.enable on an attached NixOS host.";
-      }
-    ];
-
-    home = {
-      packages = [
-        pkgs.docker
-        pkgs.docker-compose
-        pkgs.docker-buildx
-        pkgs.cosign
-        pkgs.dive
-        pkgs.hadolint
-        pkgs.skopeo
-        pkgs.syft
-        pkgs.trivy
-        dockerClean
-      ]
-      ++ lib.optionals (isDarwin || rootless) [
-        dockerUp
-        dockerDown
-        dockerStatus
+  config = lib.mkMerge [
+    { programs.docker-cli.enable = lib.mkDefault true; }
+    (lib.mkIf config.programs.docker-cli.enable {
+      assertions = [
+        {
+          assertion = !rootless || (isLinux && config.home.uid != null);
+          message = "programs.docker-cli.rootless.enable requires Linux and home.uid.";
+        }
+        {
+          assertion = !rootless || osConfig == null || systemRootless;
+          message = "programs.docker-cli.rootless.enable requires virtualisation.docker.rootless.enable on an attached NixOS host.";
+        }
       ];
 
-      file."${config.programs.docker-cli.configDir}/cli-plugins/docker-buildx".source =
-        "${pkgs.docker-buildx}/bin/docker-buildx";
-      file."${config.programs.docker-cli.configDir}/cli-plugins/docker-compose".source =
-        "${pkgs.docker-compose}/bin/docker-compose";
+      home = {
+        packages = [
+          pkgs.docker
+          pkgs.docker-compose
+          pkgs.docker-buildx
+          pkgs.cosign
+          pkgs.dive
+          pkgs.hadolint
+          pkgs.skopeo
+          pkgs.syft
+          pkgs.trivy
+          dockerClean
+        ]
+        ++ lib.optionals (isDarwin || rootless) [
+          dockerUp
+          dockerDown
+          dockerStatus
+        ];
 
-    };
+        file."${config.programs.docker-cli.configDir}/cli-plugins/docker-buildx".source =
+          "${pkgs.docker-buildx}/bin/docker-buildx";
+        file."${config.programs.docker-cli.configDir}/cli-plugins/docker-compose".source =
+          "${pkgs.docker-compose}/bin/docker-compose";
 
-    programs.docker-cli = {
-      enable = true;
-      # Use the XDG location now rather than carrying the pre-26.05 legacy
-      # default of ~/.docker. Colima's runtime state is kept separately.
-      configDir = "${config.xdg.configHome}/docker";
-      settings = {
-        detachKeys = "ctrl-@";
-        psFormat = "table {{.Names}}\\t{{.Image}}\\t{{.Status}}\\t{{.Ports}}";
-        imagesFormat = "table {{.Repository}}\\t{{.Tag}}\\t{{.ID}}\\t{{.Size}}";
-      }
-      // lib.optionalAttrs rootless { currentContext = "rootless"; };
-      contexts = lib.optionalAttrs rootless {
-        rootless = {
-          Metadata.Description = "Rootless Docker in this user session";
-          Endpoints.docker = {
-            Host = "unix:///run/user/${toString config.home.uid}/docker.sock";
-            SkipTLSVerify = false;
+      };
+
+      programs.docker-cli = {
+        # Use the XDG location now rather than carrying the pre-26.05 legacy
+        # default of ~/.docker. Colima's runtime state is kept separately.
+        configDir = "${config.xdg.configHome}/docker";
+        settings = {
+          detachKeys = "ctrl-@";
+          psFormat = "table {{.Names}}\\t{{.Image}}\\t{{.Status}}\\t{{.Ports}}";
+          imagesFormat = "table {{.Repository}}\\t{{.Tag}}\\t{{.ID}}\\t{{.Size}}";
+        }
+        // lib.optionalAttrs rootless { currentContext = "rootless"; };
+        contexts = lib.optionalAttrs rootless {
+          rootless = {
+            Metadata.Description = "Rootless Docker in this user session";
+            Endpoints.docker = {
+              Host = "unix:///run/user/${toString config.home.uid}/docker.sock";
+              SkipTLSVerify = false;
+            };
           };
         };
       };
-    };
 
-    programs.lazydocker.enable = true;
-  };
+      programs.lazydocker.enable = true;
+    })
+  ];
 }

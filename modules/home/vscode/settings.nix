@@ -1,6 +1,6 @@
 { config, lib, ... }:
 let
-  catalogExtensions = config.lib.vscode.catalogExtensions;
+  mkDefaults = import ../.mk-defaults.nix lib;
 in
 {
   imports = [
@@ -10,18 +10,16 @@ in
     ./base/security.nix
     ./base/performance.nix
   ];
+  programs.vscode.catalogExtensionIds = [
+    "editorconfig.editorconfig"
+    "usernamehw.errorlens"
+    "streetsidesoftware.code-spell-checker"
+    "ms-vscode-remote.remote-ssh"
+  ]
+  ++ lib.optionals config.programs.direnv.enable [ "mkhl.direnv" ];
   programs.vscode.profiles.default = {
-    extensions = catalogExtensions (
-      [
-        "editorconfig.editorconfig"
-        "usernamehw.errorlens"
-        "streetsidesoftware.code-spell-checker"
-        "ms-vscode-remote.remote-ssh"
-      ]
-      ++ lib.optionals config.programs.direnv.enable [ "mkhl.direnv" ]
-    );
     userSettings = lib.mkMerge [
-      {
+      (mkDefaults {
         # popups are really annoying
         "editor.hover.delay" = 700;
 
@@ -49,8 +47,6 @@ in
         "terminal.integrated.cursorBlinking" = true;
         # line style cursor in terminal
         "terminal.integrated.cursorStyle" = "line";
-        # fix fuzzy text in integrated terminal
-        "terminal.integrated.gpuAcceleration" = "on";
         # Add editor inline suggestions
         "editor.inlineSuggest.enabled" = true;
 
@@ -58,6 +54,8 @@ in
         "workbench.activityBar.location" = "top";
         # put the sidebar on the right so that text doesn't jump
         "workbench.sideBar.location" = "right";
+        # Open Chat and other secondary views on demand.
+        "workbench.secondarySideBar.defaultVisibility" = "hidden";
         # no delay when automatically hiding the sidebar or panels
 
         # show vcs changes and staged changes as a tree
@@ -119,8 +117,6 @@ in
 
         ## Miscellaneous ##
 
-        # disable automatic update checking
-        "update.mode" = "none";
         # don't re-open everything on start
         "window.restoreWindows" = "none";
         # don't show the welcome page
@@ -134,26 +130,11 @@ in
         ];
         # files can be recovered with undo
         "explorer.confirmDelete" = false;
-        # remove recommendations for extensions
+        # Suppress extension recommendation notifications.
         "extensions.ignoreRecommendations" = true;
         # remove popup out moving files
         "explorer.confirmDragAndDrop" = false;
-
-        # spell checker settings
-        "cSpell.ignorePaths" = [
-          "node_modules"
-          "**/node_modules"
-          "**/node_modules/**"
-          "node_modules/**"
-          ".git"
-          "*.dll"
-          "**/*.dll"
-        ];
-
-        # remove telemetry
-        "redhat.telemetry.enabled" = false;
-        "telemetry.telemetryLevel" = "off";
-      }
+      })
       # Git
       (lib.mkIf (config.programs.git.enable && config.programs.git.signing.signByDefault == true) {
         "git.enableCommitSigning" = true;

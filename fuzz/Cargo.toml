@@ -1,0 +1,24 @@
+[package]
+name = "nix-conf-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+helium-crx-to-zip = { path = "../modules/home/browsers/helium/crx-to-zip" }
+libfuzzer-sys = "0.4.12"
+tempfile = "3.20"
+
+[[bin]]
+name = "crx-extraction"
+path = "fuzz_targets/crx_extraction.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]
+members = ["."]

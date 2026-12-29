@@ -43,6 +43,13 @@ pub fn convert(source: &Path, destination: &Path) -> io::Result<()> {
     }
     target.set_len(0)?;
     source.seek(SeekFrom::Start(offset))?;
-    io::copy(&mut source, &mut target)?;
-    Ok(())
+    // On Linux, a signal can interrupt the kernel copy that `io::copy` uses. Both
+    // files keep their positions, so another call continues where it stopped.
+    loop {
+        match io::copy(&mut source, &mut target) {
+            Ok(_) => return Ok(()),
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error),
+        }
+    }
 }

@@ -18,13 +18,6 @@
     };
 
   config.services = {
-    # Desktop storage UX.  GVfs provides the GIO volume monitor and FUSE-backed
-    # virtual filesystems, while Tumbler provides on-demand thumbnails.  They
-    # are defaults rather than requirements, so a headless or locked-down host
-    # can disable either without fighting this module.
-    gvfs.enable = lib.mkDefault true;
-    tumbler.enable = lib.mkDefault true;
-
     udisks2 = {
       # UDisks supplies polkit-mediated operations for the active local user.
       # It is deliberately not enabled in containers, where block-device
@@ -49,4 +42,13 @@
       };
     };
   };
+
+  # A scheduled mount may be absent when the timer fires. Btrfs would
+  # otherwise scrub the filesystem containing the empty mount directory.
+  config.systemd.services."btrfs-scrub@".unitConfig.ConditionPathIsMountPoint = lib.mkIf (
+    config.services.btrfs.autoScrub.enable
+    && lib.all (
+      mount: builtins.hasAttr (toString mount) config.fileSystems
+    ) config.services.btrfs.autoScrub.fileSystems
+  ) "%f";
 }

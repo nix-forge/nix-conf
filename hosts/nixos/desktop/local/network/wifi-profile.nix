@@ -28,30 +28,23 @@
     templates."iwd-trusted-profile" = {
       # Keep connection behavior visible beside the secret bindings.
       content = ''
-        SSID={{nix-seal:ssid}}
+        SSID=${config.nixSeal.placeholder.wifi-trusted-ssid}
         [Security]
-        Passphrase={{nix-seal:passphrase}}
+        Passphrase=${config.nixSeal.placeholder.wifi-trusted-passphrase}
 
         [Settings]
         AutoConnect=true
         Hidden=false
       '';
-      placeholders.passphrase = {
-        secret = "wifi-trusted-passphrase";
-        encoding = "utf8";
-      };
-      placeholders.ssid = {
-        secret = "wifi-trusted-ssid";
-        encoding = "utf8";
-      };
       owner = "root";
       group = "root";
       mode = "0600";
+      restartUnits = [ "iwd-trusted-profile.service" ];
     };
   };
 
   networking.wireless.iwd.runtimeProfiles.trusted = {
     source = config.nixSeal.templates.iwd-trusted-profile.path;
-    afterUnits = [ "nix-seal-activate.service" ];
+    afterUnits = [ "nix-seal.service" ];
   };
 }

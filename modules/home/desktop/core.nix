@@ -13,13 +13,12 @@ in
     ./launcher.nix
     ./bar.nix
     ./notifications.nix
-    ./osd.nix
     ./idle.nix
     ./clipboard.nix
     ./capture.nix
     ./applications.nix
     ./workflow.nix
-    ./wallpaper.nix
+    ./wallpaper
   ];
 
   options.desktop.enable = lib.mkEnableOption "a complete, Wayland-native interactive desktop layer";
@@ -39,7 +38,6 @@ in
       launcher.enable = lib.mkDefault true;
       bar.enable = lib.mkDefault true;
       notifications.enable = lib.mkDefault true;
-      osd.enable = lib.mkDefault true;
       idle.enable = lib.mkDefault true;
       clipboard.enable = lib.mkDefault true;
       capture.enable = lib.mkDefault true;

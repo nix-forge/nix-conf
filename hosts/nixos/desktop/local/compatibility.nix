@@ -1,4 +1,4 @@
-{ lib, ... }: {
+{ lib, pkgs, ... }: {
   # Keep temporary compatibility local to this host while the shared modules
   # continue to track their intended, newer option set.
   services = {
@@ -9,7 +9,8 @@
     displayManager.gdm.enable = lib.mkForce false;
   };
 
-  environment.gnome.excludePackages = [ ];
+  # The desktop home uses Resources as its system monitor.
+  environment.gnome.excludePackages = [ pkgs.gnome-system-monitor ];
 
   systemd.sleep.settings.Sleep = {
     AllowSuspend = "no";

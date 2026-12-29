@@ -6,18 +6,21 @@ let
   cfg = config.homelab.desktopBookDiscovery;
   storage = config.homelab.storage;
   vpn = config.homelab.vpn.namespace;
-  secretNames = [
-    "jwt-secret"
-    "setup-token"
-    "request-key"
-    "podcast-key"
-    "admin-username"
-    "admin-email"
-    "admin-password"
-  ];
-  ready = lib.all (
-    name: builtins.pathExists (../secrets + "/homelab-bookorbit-${name}.age")
-  ) secretNames;
+  # Running units that read each credential and restart when it changes.
+  secretReaders = {
+    jwt-secret = [ "bookorbit-secrets.service" ];
+    setup-token = [
+      "bookorbit-secrets.service"
+      "bookorbit-bootstrap.service"
+    ];
+    request-key = [ "bookorbit-secrets.service" ];
+    podcast-key = [ "bookorbit-secrets.service" ];
+    admin-username = [ "bookorbit-bootstrap.service" ];
+    admin-email = [ "bookorbit-bootstrap.service" ];
+    admin-password = [ "bookorbit-bootstrap.service" ];
+  };
+  secretNames = lib.attrNames secretReaders;
+  ready = lib.all (name: config.nixSeal.secrets."homelab-bookorbit-${name}".exists) secretNames;
   secret = name: config.nixSeal.secrets."homelab-bookorbit-${name}".path;
 in
 {
@@ -37,9 +40,13 @@ in
   config = lib.mkMerge [
     {
       homelab.desktopBookDiscovery.shared = true;
-      nixSeal.secrets = lib.genAttrs (map (name: "homelab-bookorbit-${name}") secretNames) (_: {
-        phase = "services";
-      });
+      nixSeal.secrets = lib.mapAttrs' (
+        name: restartUnits:
+        lib.nameValuePair "homelab-bookorbit-${name}" {
+          optional = true;
+          inherit restartUnits;
+        }
+      ) secretReaders;
     }
     (lib.mkIf cfg.enable {
       assertions = [
@@ -63,7 +70,7 @@ in
               "${builtins.elemAt config.homelab.operations.lanHttps.listenAddresses 1}/32"
             ];
         credentials = lib.genAttrs secretNames secret;
-        secretReadyUnit = "nix-seal-activate.service";
+        secretReadyUnit = "nix-seal.service";
         readerReadyUnit = "homelab-books-bootstrap.service";
         storage = {
           inherit (storage)

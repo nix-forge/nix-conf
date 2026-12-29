@@ -11,13 +11,6 @@ let
   cfg = config.programs.bitwardenDesktop;
   render = myLib.templates.renderText;
   darwinAppPath = "${config.home.homeDirectory}/${config.targets.darwin.copyApps.directory}/Bitwarden.app";
-  waitForApp = render {
-    name = "wait-for-app.sh.in";
-    text = ''
-      # shellcheck shell=bash
-      run /bin/wait4path @app@
-    '';
-  } { app = lib.escapeShellArg darwinAppPath; };
   startApp = writeShellScript "bitwarden-start" (
     render {
       name = "start-app.sh.in";
@@ -47,7 +40,12 @@ in
   };
 
   config = {
-
+    assertions = [
+      {
+        assertion = !isDarwin || !cfg.startAtLogin || config.targets.darwin.copyApps.enable;
+        message = "programs.bitwardenDesktop.startAtLogin requires targets.darwin.copyApps.enable on Darwin.";
+      }
+    ];
     macos.applicationCapabilities.apps.bitwarden = lib.mkIf isDarwin {
       enable = lib.mkDefault true;
       bundle = "Bitwarden.app";
@@ -86,8 +84,9 @@ in
     # at a generation-specific Nix store path.
     targets.darwin.copyApps.enable = lib.mkIf isDarwin (lib.mkDefault true);
 
-    home.activation.waitForCopiedBitwardenApp = lib.mkIf (isDarwin && cfg.startAtLogin) (
-      lib.hm.dag.entryBetween [ "setupLaunchAgents" ] [ "copyApps" ] waitForApp
+    # Order agent setup after the copy. The agent waits for the path at login.
+    home.activation.setupLaunchAgents = lib.mkIf (isDarwin && cfg.startAtLogin) (
+      lib.hm.dag.entryAfter [ "copyApps" ] (lib.mkDefault "")
     );
 
     launchd.agents.bitwarden = lib.mkIf (isDarwin && cfg.startAtLogin) {

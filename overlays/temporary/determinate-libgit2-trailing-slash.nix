@@ -2,7 +2,10 @@
   reason = "libgit2 cleanup on Linux and Darwin follows trailing-slash symlinks or rejects parent cleanup, and utility fixtures hard-code executables absent from the Nix sandbox.";
   upstream = "https://github.com/libgit2/libgit2";
   removal = "The selected libgit2 preserves symlink target files for one and multiple trailing slashes, and its complete upstream suites pass natively.";
-  reviewedRevision = "a50bd572e04b8824a5bd63ab76e11f30c8c98abb";
+  reviewedSources = {
+    "packaging/dependencies.nix" = "13560afb159a72727aa267e71ffb086705aeec83e47be52d4b3d85f3d46359f9";
+    "packaging/patches" = "0eb8a9a4a557286fa7ed1ffcdedcc09d8855a0aa04afb70a8ff074a44ce6a44a";
+  };
   inputPath = [
     "determinate"
     "inputs"

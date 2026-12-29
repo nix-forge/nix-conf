@@ -154,10 +154,7 @@ pub(super) fn inspect(path: &Path, application: &Value) -> Result<Value> {
 }
 pub(super) fn running(manifest: &Value, application: &Value) -> Result<Value> {
     let value: Value = serde_json::from_str(&command(&[
-        "/usr/bin/osascript",
-        "-l",
-        "JavaScript",
-        text_field(manifest, "queryScript"),
+        text_field(manifest, "queryExecutable"),
         text_field(application, "bundleId"),
     ])?)?;
     let running = &value[text_field(application, "bundleId")]["running"];

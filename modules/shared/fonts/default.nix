@@ -36,7 +36,7 @@ in
       };
       rendered = renderFontconfig {
         inherit myLib pkgs fontPackages;
-        fonts = config.stylix.fonts;
+        fonts = config.stylix.fonts or (catalog.roles pkgs);
       };
     in
     {
@@ -64,6 +64,7 @@ in
   homeManager =
     {
       config,
+      inputs,
       lib,
       myLib,
       pkgs,
@@ -81,16 +82,21 @@ in
           system
           ;
       };
+      fixes = import ../../../overlays/temporary { inherit inputs lib; };
+      fontDirectories = map toString fontPackages;
     in
     {
       imports = [ ./options.nix ];
-      # HM builds the Linux profile cache and copies Darwin fonts natively.
-      home.packages = fontPackages;
+      # HM copies Darwin fonts from the profile. On Linux, Fontconfig reads each
+      # package by its store path instead: applications that bundle Fontconfig,
+      # such as Chrome, rescan every font when its path changes, and the path of
+      # the profile changes with every generation. NixOS lists fonts the same way.
+      home.packages = lib.optionals (!isLinux) fontPackages;
       fonts.fontconfig = lib.mkIf isLinux (
         let
           rendered = renderFontconfig {
             inherit myLib pkgs fontPackages;
-            fonts = config.stylix.fonts;
+            fonts = config.stylix.fonts or (catalog.roles pkgs);
           };
         in
         {
@@ -105,6 +111,32 @@ in
             priority = 50;
             source = rendered.privateUseFallback;
           };
+          configFile."font-packages" = {
+            enable = true;
+            priority = 10;
+            settings = {
+              description = "Add the selected font packages";
+              dir = fontDirectories;
+              cachedir = toString (pkgs.makeFontsCache { inherit fontDirectories; });
+            };
+          };
+          # After the default fonts, whose families it reorders.
+          configFile."cjk-language" = {
+            enable = true;
+            priority = 53;
+            source = rendered.cjkLanguage;
+          };
+          # HM lists the same fonts by their immutable path as well.
+          configFile."profile-fonts" = lib.mkIf config.submoduleSupport.externalPackageInstall (
+            fixes.apply "home-manager-profile-font-cache" {
+              enable = true;
+              priority = 53;
+              settings = {
+                description = "Ignore fonts found through the mutable profile path";
+                selectfont.rejectfont.glob = "${config.home.profileDirectory}/share/fonts/*";
+              };
+            }
+          );
         }
       );
     };
